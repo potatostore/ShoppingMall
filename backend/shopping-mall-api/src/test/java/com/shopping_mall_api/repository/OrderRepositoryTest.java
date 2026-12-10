@@ -68,4 +68,21 @@ class OrderRepositoryTest {
 
         assertThat(ids).containsExactly(stalePending);
     }
+
+    @Test
+    void findByUser_UserIdOrderByCreatedAtDesc_returnsNewestFirst(){
+        User user = saveUser();
+        LocalDateTime now = LocalDateTime.now();
+
+        Long oldest = saveOrder(user, OrderStatus.PENDING, now.minusHours(3));
+        Long newest = saveOrder(user, OrderStatus.PAID, now.minusMinutes(1));
+        Long middle = saveOrder(user, OrderStatus.PENDING, now.minusHours(1));
+        em.clear();
+
+        List<Long> orderIds = orderRepository.findByUser_UserIdOrderByCreatedAtDesc(user.getUserId()).stream()
+                .map(Order::getOrderId)
+                .toList();
+
+        assertThat(orderIds).containsExactly(newest, middle, oldest);
+    }
 }
