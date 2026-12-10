@@ -32,7 +32,7 @@ public class Cart extends BaseEntity {
     private Long cartId;
 
     @NotNull
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true)
     private Long userId;
 
     // 목록 조회 시 컬렉션을 엔티티마다 따로 조회하지 않고 IN 쿼리로 묶음 (N+1 → 1+1)

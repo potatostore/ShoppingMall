@@ -10,6 +10,8 @@ import com.shopping_mall_api.dto.user.UserUpdateDTO;
 import com.shopping_mall_api.global.constant.ApiURLNames;
 import com.shopping_mall_api.service.user.UserService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -39,10 +41,11 @@ public class UserControllerTest {
 
     @MockBean private UserService userService;
 
-    @Test
-    void createUser_successTest() throws Exception{
+    @ParameterizedTest(name = "signUpName = {0}")
+    @ValueSource(strings = {"김민준", "김철", "John Doe"})
+    void createUser_successTest(String name) throws Exception{
         UserCreateDTO userCreateDTO = UserCreateDTO.builder()
-                .signUpName("김민준")
+                .signUpName(name)
                 .signUpEmail("1111@gmail.com")
                 .signUpPassword("qwer1234")
                 .signUpPhoneNumber("01011111111")
@@ -51,7 +54,7 @@ public class UserControllerTest {
 
         UserResponseDTO userResponseDTO = UserResponseDTO.builder()
                 .userId(1L)
-                .name("김민준")
+                .name(name)
                 .email("1111@gmail.com")
                 .role("USER")
                 .phoneNumber("01011111111")
@@ -80,7 +83,7 @@ public class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("success"))
                 .andExpect(jsonPath("$.message").value("Success : create user & cart"))
-                .andExpect(jsonPath("$.data.userResponseDTO.name").value("김민준"))
+                .andExpect(jsonPath("$.data.userResponseDTO.name").value(name))
                 .andExpect(jsonPath("$.data.userResponseDTO.email").value("1111@gmail.com"))
                 .andExpect(jsonPath("$.data.userResponseDTO.phoneNumber").value("01011111111"))
                 .andExpect(jsonPath("$.data.userResponseDTO.birthday").value("2026-09-07"))
@@ -226,7 +229,7 @@ public class UserControllerTest {
     @Test
     void patchUser_InvalidNameTest() throws Exception{
         UserUpdateDTO userUpdateDTO = UserUpdateDTO.builder()
-                .name("qwerasdfqwer")
+                .name("김123")
                 .email("1234@gmail.com")
                 .phoneNumber("01022222222")
                 .birthday(LocalDate.of(2026,9,7))
@@ -237,7 +240,7 @@ public class UserControllerTest {
                         .content(objectMapper.writeValueAsString(userUpdateDTO)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value("error"))
-                .andExpect(jsonPath("$.message").value("Name must be 3~5 length with Korean"));
+                .andExpect(jsonPath("$.message").value("Name must be 2~30 characters in Korean or English"));
 
         verifyNoInteractions(userService);
     }

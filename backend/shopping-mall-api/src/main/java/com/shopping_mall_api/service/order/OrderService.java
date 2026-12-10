@@ -199,7 +199,7 @@ public class OrderService {
         userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.USER_NOT_FOUND));
 
-        List<Order> orderList = orderRepository.findByUser_UserId(userId);
+        List<Order> orderList = orderRepository.findByUser_UserIdOrderByCreatedAtDesc(userId);
 
         return orderList.stream()
                 .map(OrderResponseDTO::new)
@@ -222,12 +222,9 @@ public class OrderService {
         CheckConfig.npeCheck(orderId, "orderId");
         CheckConfig.npeCheck(orderUpdateDTO, "orderupdateDTO");
 
-        Order order = orderRepository.findById(orderId)
+        // 본인 주문만 행 잠금으로 조회 (결제 승인·만료·취소와 동시 수정 방지)
+        Order order = orderRepository.findByOrderIdAndUserIdForUpdate(orderId, userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
-
-        if(!order.getUser().getUserId().equals(userId)){
-            throw new NotFoundException(ErrorCode.ORDER_NOT_FOUND);
-        }
 
         Map<Long, Long> beforeQuantity = order.getOrderItemList().stream()
                 .collect(Collectors.toMap(OrderItem::getProductId, OrderItem::getQuantity));
@@ -352,7 +349,8 @@ public class OrderService {
     public void deleteOrder(Long orderId){
         CheckConfig.npeCheck(orderId, "orderId");
 
-        Order order = orderRepository.findById(orderId)
+        // 결제 승인·만료·취소와 동시에 삭제되어 재고가 이중 복구되지 않도록 행 잠금
+        Order order = orderRepository.findByIdForUpdate(orderId)
                         .orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
         // 결제 전 주문을 지우면 잡아둔 재고를 돌려줌 (PAID는 판매 완료, FAILED는 이미 복구됨)

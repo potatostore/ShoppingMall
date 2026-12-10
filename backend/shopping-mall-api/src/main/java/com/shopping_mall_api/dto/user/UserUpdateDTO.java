@@ -14,7 +14,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @Builder
 public class UserUpdateDTO {
-    @Pattern(regexp = "^$|^[가-힣]{3,5}", message = "Name must be 3~5 length with Korean")
+    @Pattern(regexp = "^$|^[가-힣a-zA-Z](?:[가-힣a-zA-Z ]{0,28}[가-힣a-zA-Z])$",
+            message = "Name must be 2~30 characters in Korean or English")
     private String name;
 
     @Email(message = "email format is invalid")
