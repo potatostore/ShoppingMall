@@ -1,36 +1,33 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Gowun_Batang, IBM_Plex_Sans_KR } from "next/font/google";
+import { Bodoni_Moda, IBM_Plex_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import "./globals.css";
 import Header from "./components/Header";
 import HeaderGate from "./components/HeaderGate";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-// 메모의 제품명용 바탕체, 가격 등 작은 글자용 고딕
-
-const gowunBatang = Gowun_Batang({
-  variable: "--font-gowun-batang",
-  weight: ["400", "700"],
-  preload: false,
-});
+import { SITE } from "@/lib/site";
 
 const ibmPlexSansKr = IBM_Plex_Sans_KR({
   variable: "--font-ibm-plex-kr",
-  weight: ["400", "500"],
+  weight: ["400", "500", "600", "700"],
+  preload: false,
+});
+
+const bodoniModa = Bodoni_Moda({
+  variable: "--font-bodoni-moda",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+});
+
+// 결정 전까지 쓰는 한글 제목용 글꼴 (규칙집 3장 기본값)
+const notoSerifKr = Noto_Serif_KR({
+  variable: "--font-noto-serif-kr",
+  weight: ["500", "700", "900"],
   preload: false,
 });
 
 export const metadata: Metadata = {
-  title: "감자몰",
-  description: "옷을 잡지처럼 읽고 고르는 쇼핑몰",
+  title: SITE.name,
+  description: SITE.description,
 };
 
 export default function RootLayout({
@@ -41,7 +38,7 @@ export default function RootLayout({
   return (
     <html lang="ko">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${gowunBatang.variable} ${ibmPlexSansKr.variable} antialiased`}
+        className={`${ibmPlexSansKr.variable} ${notoSerifKr.variable} ${bodoniModa.variable} min-h-screen bg-background text-foreground antialiased`}
       >
         <HeaderGate>
           <Header />

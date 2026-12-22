@@ -1,12 +1,17 @@
 'use client';
 
 import Link from "next/link";
+import { MESSAGES } from "@/lib/messages";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/ui/EmptyState";
+import PageShell from "../components/ui/PageShell";
+import QuantityStepper from "../components/ui/QuantityStepper";
+import StatusBanner from "../components/ui/StatusBanner";
 
 const cartApiUrl = `${CLIENT_API_URL}/carts`;
-
 const CHECKOUT_ITEMS_KEY = "checkoutItems";
 
 type CartItem = {
@@ -23,15 +28,11 @@ type Cart = {
     totalCartPrice: number;
 };
 
-type Product = {
-    productId: number;
-    name: string;
-    price: number;
-};
-
 type CartLineItem = {
     cartItemId: number;
     productItemId: number;
+    productName: string;
+    productPrice: number;
     quantity: number;
     checked: boolean;
 };
@@ -40,27 +41,36 @@ export default function CartPage() {
     const router = useRouter();
     const [items, setItems] = useState<CartLineItem[]>([]);
     const [originalQuantities, setOriginalQuantities] = useState<Map<number, number>>(new Map());
-    const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
+    const [loadState, setLoadState] = useState<"ok" | "unauthorized" | "error">("ok");
+    const [actionError, setActionError] = useState<string | null>(null);
     const [checkingOut, setCheckingOut] = useState<boolean>(false);
 
     useEffect(() => {
+        let cancelled = false;
         const loadCart = async () => {
             try {
                 const cartRes = await authFetch(`${cartApiUrl}/me`);
+                if (cancelled) return;
 
+                if (cartRes.status === 401) {
+                    setLoadState("unauthorized");
+                    return;
+                }
                 if (!cartRes.ok) {
-                    setError("장바구니를 불러오지 못했습니다. 로그인이 필요할 수 있습니다.");
+                    setLoadState("error");
                     return;
                 }
 
                 const { data: cartData }: { data: Cart } = await cartRes.json();
+                if (cancelled) return;
 
                 setItems(
                     cartData.cartItemList.map((item) => ({
                         cartItemId: item.cartItemId,
                         productItemId: item.productItemId,
+                        productName: item.productName,
+                        productPrice: item.productPrice,
                         quantity: item.quantity,
                         checked: true,
                     }))
@@ -68,25 +78,18 @@ export default function CartPage() {
                 setOriginalQuantities(
                     new Map(cartData.cartItemList.map((item) => [item.cartItemId, item.quantity]))
                 );
-                // 상품 목록 API가 페이지 단위로 바뀌어, 이름·가격은 장바구니 응답에 담긴 값을 사용
-                setProducts(
-                    cartData.cartItemList.map((item) => ({
-                        productId: item.productItemId,
-                        name: item.productName,
-                        price: item.productPrice,
-                    }))
-                );
             } catch {
-                setError("통신 오류가 발생했습니다.");
+                if (!cancelled) setLoadState("error");
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
         loadCart();
+        return () => {
+            cancelled = true;
+        };
     }, []);
-
-    const productMap = new Map(products.map((p) => [p.productId, p]));
 
     const toggleChecked = (cartItemId: number) => {
         setItems((prev) =>
@@ -96,23 +99,30 @@ export default function CartPage() {
         );
     };
 
+    const allChecked = items.length > 0 && items.every((item) => item.checked);
+
+    const toggleAll = () => {
+        const next = !allChecked;
+        setItems((prev) => prev.map((item) => ({ ...item, checked: next })));
+    };
+
     const changeQuantity = (cartItemId: number, quantity: number) => {
-        const nextQuantity = Number.isNaN(quantity) || quantity < 1 ? 1 : quantity;
         setItems((prev) =>
             prev.map((item) =>
-                item.cartItemId === cartItemId ? { ...item, quantity: nextQuantity } : item
+                item.cartItemId === cartItemId ? { ...item, quantity } : item
             )
         );
     };
 
     const handleDeleteItem = async (cartItemId: number, productItemId: number) => {
+        setActionError(null);
         try {
             const response = await authFetch(`${cartApiUrl}/items/${productItemId}`, {
                 method: "DELETE",
             });
 
             if (!response.ok) {
-                alert("삭제에 실패했습니다.");
+                setActionError("상품을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
                 return;
             }
 
@@ -123,19 +133,21 @@ export default function CartPage() {
                 return next;
             });
         } catch {
-            alert("통신 오류가 발생했습니다.");
+            setActionError(MESSAGES.network);
         }
     };
 
     const selectedItems = items.filter((item) => item.checked);
-    const selectedTotal = selectedItems.reduce((sum, item) => {
-        const product = productMap.get(item.productItemId);
-        return sum + (product ? product.price * item.quantity : 0);
-    }, 0);
+    const selectedTotal = selectedItems.reduce(
+        (sum, item) => sum + item.productPrice * item.quantity,
+        0
+    );
 
+    // 전환 시점 배치 동기화: 변경된 수량만 한 번의 PATCH로 반영 후 주문 페이지로 이동
     const handleCheckout = async () => {
+        setActionError(null);
         if (selectedItems.length === 0) {
-            alert("결제할 상품을 선택해주세요.");
+            setActionError("결제할 상품을 선택해 주세요.");
             return;
         }
 
@@ -146,7 +158,7 @@ export default function CartPage() {
             );
 
             if (changedItems.length > 0) {
-                const patchRes = await authFetch(`${cartApiUrl}/me`, {
+                const response = await authFetch(`${cartApiUrl}/me`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -157,119 +169,192 @@ export default function CartPage() {
                     }),
                 });
 
-                if (!patchRes.ok) {
-                    alert("변경한 수량을 저장하지 못했습니다.");
+                if (!response.ok) {
+                    setActionError("수량을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
                     return;
                 }
             }
 
-            const checkoutItems = selectedItems.map((item) => ({
-                productId: item.productItemId,
-                quantity: item.quantity,
-            }));
-
-            sessionStorage.setItem(CHECKOUT_ITEMS_KEY, JSON.stringify(checkoutItems));
+            sessionStorage.setItem(
+                CHECKOUT_ITEMS_KEY,
+                JSON.stringify(
+                    selectedItems.map((item) => ({
+                        productId: item.productItemId,
+                        quantity: item.quantity,
+                    }))
+                )
+            );
             router.push("/order");
         } catch {
-            alert("통신 오류가 발생했습니다.");
+            setActionError(MESSAGES.network);
         } finally {
             setCheckingOut(false);
         }
     };
 
-    if (loading) {
-        return <div className="p-6">불러오는 중...</div>;
-    }
-
-    if (error) {
-        return <div className="p-6 text-red-600">{error}</div>;
-    }
-
     return (
-        <div className="mx-auto max-w-3xl p-6">
-            <h1 className="mb-6 text-2xl font-bold">장바구니</h1>
-
-            {items.length === 0 ? (
-                <p className="text-zinc-500">장바구니가 비어있습니다.</p>
+        <PageShell
+            eyebrow="쇼핑"
+            title="장바구니"
+            actions={
+                items.length > 0 && (
+                    <span className="text-xs tabular-nums text-ink-muted">
+                        {selectedItems.length} / {items.length} SELECTED
+                    </span>
+                )
+            }
+        >
+            {loading ? (
+                <div className="space-y-4">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                        <div key={idx} className="h-24 animate-pulse border border-line bg-surface" />
+                    ))}
+                </div>
+            ) : loadState === "unauthorized" ? (
+                <EmptyState
+                    title="로그인이 필요합니다."
+                    description="장바구니에 담은 상품을 확인하려면 로그인해 주세요."
+                    actionHref="/login"
+                    actionLabel="로그인하러 가기"
+                />
+            ) : loadState === "error" ? (
+                <EmptyState
+                    title="장바구니를 불러오지 못했습니다."
+                    description="잠시 후 다시 시도해 주세요."
+                    actionHref="/products"
+                    actionLabel="전체 상품 보기"
+                />
+            ) : items.length === 0 ? (
+                <EmptyState
+                    title="장바구니가 비어 있습니다."
+                    description="매거진이나 전체 상품에서 마음에 드는 옷을 담아 보세요."
+                    actionHref="/products"
+                    actionLabel="전체 상품 보기"
+                />
             ) : (
-                <ul className="divide-y divide-zinc-200">
-                    {items.map((item) => {
-                        const product = productMap.get(item.productItemId);
-                        return (
-                            <li key={item.cartItemId} className="flex items-center gap-4 py-4">
+                <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
+                    <div>
+                        <div className="mb-3 flex items-center justify-between border-b border-line pb-3">
+                            <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-medium text-ink">
                                 <input
                                     type="checkbox"
-                                    checked={item.checked}
-                                    onChange={() => toggleChecked(item.cartItemId)}
-                                    className="h-4 w-4"
-                                    aria-label="상품 선택"
+                                    checked={allChecked}
+                                    onChange={toggleAll}
+                                    className="h-4 w-4 accent-ink"
                                 />
+                                <span>전체 선택 ({selectedItems.length}/{items.length})</span>
+                            </label>
+                        </div>
 
-                                <div className="flex-1">
-                                    <p className="font-medium">{product?.name ?? `상품 #${item.productItemId}`}</p>
-                                    <p className="text-sm text-zinc-500">
-                                        {product ? product.price.toLocaleString() : "-"}원
-                                    </p>
+                        <ul className="divide-y divide-line border-b border-line">
+                            {items.map((item) => {
+                                const lineTotal = item.productPrice * item.quantity;
+                                return (
+                                    <li key={item.cartItemId} className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="flex items-start gap-3.5">
+                                            <input
+                                                type="checkbox"
+                                                checked={item.checked}
+                                                onChange={() => toggleChecked(item.cartItemId)}
+                                                aria-label={`${item.productName} 선택`}
+                                                className="mt-1 h-4 w-4 shrink-0 accent-ink"
+                                            />
+                                            <Link
+                                                href={`/products/${item.productItemId}`}
+                                                className="flex h-16 w-14 shrink-0 items-center justify-center border border-line bg-surface text-lg text-ink-muted"
+                                            >
+                                                {item.productName.slice(0, 1)}
+                                            </Link>
+                                            <div className="min-w-0">
+                                                <Link
+                                                    href={`/products/${item.productItemId}`}
+                                                    className="block truncate text-sm font-medium text-ink hover:underline hover:underline-offset-4"
+                                                >
+                                                    {item.productName}
+                                                </Link>
+                                                <p className="mt-1 text-xs tabular-nums text-ink-secondary">
+                                                    {item.productPrice.toLocaleString("ko-KR")}원
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-4 pl-7 sm:justify-end sm:pl-0">
+                                            <QuantityStepper
+                                                compact
+                                                value={item.quantity}
+                                                min={1}
+                                                onChange={(next) => changeQuantity(item.cartItemId, next)}
+                                            />
+                                            <p className="w-24 text-right text-sm font-semibold tabular-nums text-ink">
+                                                {lineTotal.toLocaleString("ko-KR")}원
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteItem(item.cartItemId, item.productItemId)}
+                                                aria-label={`${item.productName} 삭제`}
+                                                className="cursor-pointer px-1.5 text-xs text-ink-muted transition-colors hover:text-ink"
+                                            >
+                                                삭제
+                                            </button>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+
+                        {actionError && (
+                            <div className="mt-5">
+                                <StatusBanner tone="error">{actionError}</StatusBanner>
+                            </div>
+                        )}
+                    </div>
+
+                    <aside className="lg:sticky lg:top-24 lg:self-start">
+                        <div className="border border-line-strong bg-background p-6">
+                            <p className="text-xs text-ink-muted">
+                                결제 요약
+                            </p>
+                            <dl className="mt-5 space-y-3 border-b border-dashed border-ink/30 pb-5 text-sm">
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-ink-secondary">선택 상품 수</dt>
+                                    <dd className="tabular-nums text-ink">{selectedItems.length}건</dd>
                                 </div>
-
-                                <div className="flex items-center rounded border border-zinc-300">
-                                    <button
-                                        onClick={() => changeQuantity(item.cartItemId, item.quantity - 1)}
-                                        className="px-3 py-1 text-zinc-600 hover:bg-zinc-100"
-                                        aria-label="수량 감소"
-                                    >
-                                        -
-                                    </button>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        value={item.quantity}
-                                        onChange={(e) => changeQuantity(item.cartItemId, Number(e.target.value))}
-                                        className="w-14 border-x border-zinc-300 py-1 text-center"
-                                    />
-                                    <button
-                                        onClick={() => changeQuantity(item.cartItemId, item.quantity + 1)}
-                                        className="px-3 py-1 text-zinc-600 hover:bg-zinc-100"
-                                        aria-label="수량 증가"
-                                    >
-                                        +
-                                    </button>
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-ink-secondary">배송비</dt>
+                                    <dd className="text-ink">무료</dd>
                                 </div>
+                            </dl>
+                            <div className="mt-5 flex items-baseline justify-between">
+                                <span className="text-xs text-ink-secondary">
+                                    결제 예정 금액
+                                </span>
+                                <span className="text-2xl font-bold tabular-nums text-ink">
+                                    {selectedTotal.toLocaleString("ko-KR")}
+                                    <span className="ml-0.5 text-sm font-medium">원</span>
+                                </span>
+                            </div>
 
-                                <p className="w-24 text-right font-semibold">
-                                    {product ? (product.price * item.quantity).toLocaleString() : "-"}원
-                                </p>
+                            <Button
+                                variant="primary"
+                                size="lg"
+                                fullWidth
+                                onClick={handleCheckout}
+                                disabled={checkingOut || selectedItems.length === 0}
+                                className="mt-6"
+                            >
+                                {checkingOut ? "처리 중..." : "결제하기"}
+                            </Button>
 
-                                <button
-                                    onClick={() => handleDeleteItem(item.cartItemId, item.productItemId)}
-                                    className="text-sm text-zinc-400 hover:text-red-600"
-                                    aria-label="삭제"
-                                >
-                                    삭제
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
+                            <Link
+                                href="/products"
+                                className="mt-2 flex min-h-11 items-center justify-center text-sm text-ink-secondary underline underline-offset-4 hover:text-ink"
+                            >
+                                쇼핑 계속하기
+                            </Link>
+                        </div>
+                    </aside>
+                </div>
             )}
-
-            <div className="mt-6 flex items-center justify-between border-t border-zinc-200 pt-4">
-                <span className="text-lg font-bold">선택 상품 합계</span>
-                <span className="text-lg font-bold">{selectedTotal.toLocaleString()}원</span>
-            </div>
-
-            <div className="mt-6 flex items-center justify-between">
-                <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900">
-                    ← 메인으로
-                </Link>
-                <button
-                    onClick={handleCheckout}
-                    disabled={checkingOut}
-                    className="rounded bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50"
-                >
-                    {checkingOut ? "처리 중..." : "결제하기 →"}
-                </button>
-            </div>
-        </div>
+        </PageShell>
     );
 }

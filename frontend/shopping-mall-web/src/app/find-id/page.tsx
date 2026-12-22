@@ -1,19 +1,25 @@
 'use client';
 
 import Link from "next/link";
-import { useState } from "react";
+import { MESSAGES } from "@/lib/messages";
+import React, { useState } from "react";
 import { CLIENT_API_URL } from "@/lib/api";
+import FormField from "../components/FormField";
+import Button from "../components/ui/Button";
+import PageShell from "../components/ui/PageShell";
+import StatusBanner from "../components/ui/StatusBanner";
 
 const findIdApiUrl = `${CLIENT_API_URL}/users/find-id`;
 
 export default function FindIdPage() {
-    const [name, setName] = useState<string>('');
-    const [phoneNumber, setPhoneNumber] = useState<string>('');
+    const [name, setName] = useState<string>("");
+    const [phoneNumber, setPhoneNumber] = useState<string>("");
     const [submitting, setSubmitting] = useState<boolean>(false);
     const [result, setResult] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    const handleSubmit = async () => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
         setSubmitting(true);
         setResult(null);
         setError(null);
@@ -23,57 +29,64 @@ export default function FindIdPage() {
             const response = await fetch(`${findIdApiUrl}?${params.toString()}`);
 
             if (!response.ok) {
-                setError('일치하는 회원 정보가 없습니다.');
+                setError("일치하는 회원 정보가 없습니다. 이름과 휴대폰 번호를 다시 확인해 주세요.");
                 return;
             }
 
             const { data } = await response.json();
             setResult(data);
         } catch {
-            setError('통신 오류가 발생했습니다.');
+            setError(MESSAGES.network);
         } finally {
             setSubmitting(false);
         }
     };
 
     return (
-        <div className="mx-auto max-w-sm p-6">
-            <h1 className="mb-6 text-2xl font-bold">아이디(이메일) 찾기</h1>
-
-            <div className="flex flex-col gap-3">
-                <input
+        <PageShell eyebrow="계정" title="아이디 찾기" description="가입할 때 입력한 이름과 휴대폰 번호로 이메일을 찾습니다." size="sm">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+                <FormField
+                    id="find-id-name"
+                    label="이름"
                     type="text"
-                    placeholder="이름"
+                    placeholder="홍길동"
+                    required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="rounded border border-zinc-300 px-3 py-2"
                 />
-                <input
-                    type="text"
-                    placeholder="전화번호"
+                <FormField
+                    id="find-id-phone"
+                    label="휴대폰 번호"
+                    type="tel"
+                    placeholder="01012345678"
+                    required
                     value={phoneNumber}
                     onChange={(e) => setPhoneNumber(e.target.value)}
-                    className="rounded border border-zinc-300 px-3 py-2"
                 />
-                <button
-                    onClick={handleSubmit}
-                    disabled={submitting}
-                    className="rounded bg-zinc-900 py-2 text-white disabled:opacity-50"
-                >
-                    {submitting ? '조회 중...' : '아이디 찾기'}
-                </button>
-            </div>
+
+                <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+                    {submitting ? "조회 중..." : "아이디 찾기"}
+                </Button>
+            </form>
 
             {result && (
-                <p className="mt-4 rounded bg-zinc-100 p-3 text-sm">
-                    가입하신 이메일: <span className="font-medium">{result}</span>
-                </p>
+                <div className="mt-6">
+                    <StatusBanner tone="success">
+                        가입하신 이메일: <span className="font-semibold">{result}</span>
+                    </StatusBanner>
+                </div>
             )}
-            {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+            {error && (
+                <div className="mt-6">
+                    <StatusBanner tone="error">{error}</StatusBanner>
+                </div>
+            )}
 
-            <Link href="/login" className="mt-6 inline-block text-sm text-zinc-500 hover:text-zinc-900">
-                ← 로그인으로 돌아가기
-            </Link>
-        </div>
+            <div className="mt-8 text-center">
+                <Link href="/login" className="inline-flex min-h-11 items-center px-1 text-sm text-ink-secondary underline underline-offset-4 hover:text-ink">
+                    로그인으로 돌아가기
+                </Link>
+            </div>
+        </PageShell>
     );
 }

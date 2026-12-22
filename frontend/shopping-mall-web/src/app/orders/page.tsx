@@ -2,6 +2,9 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SERVER_API_URL, reissuePagePath } from "@/lib/api";
+import EmptyState from "../components/ui/EmptyState";
+import PageShell from "../components/ui/PageShell";
+import Receipt from "../components/ui/Receipt";
 import CancelOrderButton from "./CancelOrderButton";
 
 const orderApiUrl = `${SERVER_API_URL}/orders`;
@@ -30,7 +33,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
     PAID: "결제 완료",
     FAILED: "결제 실패",
     CANCELED: "취소됨",
-    EXPIRED: "결제 시간 만료",
+    EXPIRED: "시간 만료",
 };
 
 type Product = {
@@ -42,29 +45,34 @@ type Product = {
 async function getMyOrders(): Promise<{ status: number; orders: Order[] | null }> {
     const cookieStore = await cookies();
 
-    const res = await fetch(`${orderApiUrl}/me`, {
-        cache: "no-store",
-        headers: { Cookie: cookieStore.toString() },
-    });
+    try {
+        const res = await fetch(`${orderApiUrl}/me`, {
+            cache: "no-store",
+            headers: { Cookie: cookieStore.toString() },
+        });
 
-    if (!res.ok) {
-        return { status: res.status, orders: null };
+        if (!res.ok) {
+            return { status: res.status, orders: null };
+        }
+
+        const { data } = await res.json();
+        return { status: res.status, orders: data };
+    } catch {
+        return { status: 500, orders: null };
     }
-
-    const { data } = await res.json();
-    return { status: res.status, orders: data };
 }
 
-// 상품명 스냅샷이 없는 예전 주문(productName null)만 상품을 단건 조회해 이름을 채움
 async function getProductsByIds(productIds: number[]): Promise<Product[]> {
     const products = await Promise.all(
         productIds.map(async (productId) => {
-            const res = await fetch(`${productApiUrl}/${productId}`, { cache: "no-store" });
-            if (!res.ok) {
+            try {
+                const res = await fetch(`${productApiUrl}/${productId}`, { cache: "no-store" });
+                if (!res.ok) return null;
+                const { data } = await res.json();
+                return data as Product;
+            } catch {
                 return null;
             }
-            const { data } = await res.json();
-            return data as Product;
         })
     );
     return products.filter((product): product is Product => product !== null);
@@ -78,78 +86,89 @@ export default async function OrdersPage({
     const { reissued } = await searchParams;
     const { status, orders } = await getMyOrders();
 
-    // access token 만료(401)면 재발급 페이지를 거쳐 다시 돌아옴. 재발급 후에도 401이면 로그인 안내
     if (status === 401 && !reissued) {
         redirect(reissuePagePath("/orders"));
     }
 
     if (!orders) {
         return (
-            <div className="mx-auto max-w-3xl p-6">
-                <p className="text-red-600">로그인이 필요합니다.</p>
-                <Link href="/login" className="mt-4 inline-block text-sm text-zinc-500 hover:text-zinc-900">
-                    로그인하러 가기
-                </Link>
-            </div>
+            <PageShell eyebrow="주문" title="주문 내역" size="md">
+                <EmptyState
+                    title={status === 401 ? "로그인이 필요합니다." : "주문 내역을 불러오지 못했습니다."}
+                    description={
+                        status === 401
+                            ? "주문 내역을 확인하려면 로그인해 주세요."
+                            : "잠시 후 다시 시도해 주세요."
+                    }
+                    actionHref={status === 401 ? "/login" : "/"}
+                    actionLabel={status === 401 ? "로그인하러 가기" : "매거진으로"}
+                />
+            </PageShell>
         );
     }
 
-    const missingNameIds = [...new Set(orders.flatMap((order) =>
-        order.orderItemResponseDTOList.filter((item) => !item.productName).map((item) => item.productId)))];
+    const missingNameIds = [
+        ...new Set(
+            orders.flatMap((order) =>
+                order.orderItemResponseDTOList
+                    .filter((item) => !item.productName)
+                    .map((item) => item.productId)
+            )
+        ),
+    ];
     const products = await getProductsByIds(missingNameIds);
     const productMap = new Map(products.map((p) => [p.productId, p]));
 
     return (
-        <div className="mx-auto max-w-3xl p-6">
-            <h1 className="mb-6 text-2xl font-bold">주문 내역</h1>
-
+        <PageShell
+            eyebrow="주문"
+            title="주문 내역"
+            size="md"
+            actions={
+                <Link href="/profile" className="inline-flex min-h-11 items-center text-sm text-ink-secondary underline underline-offset-4 hover:text-ink">
+                    내 정보
+                </Link>
+            }
+        >
             {orders.length === 0 ? (
-                <p className="text-zinc-500">아직 주문 내역이 없습니다.</p>
+                <EmptyState
+                    title="아직 주문 내역이 없습니다."
+                    description="마음에 드는 상품을 장바구니에 담고 첫 주문을 진행해 보세요."
+                    actionHref="/products"
+                    actionLabel="전체 상품 보기"
+                />
             ) : (
-                <ul className="space-y-6">
+                <div className="space-y-6">
                     {orders.map((order) => (
-                        <li key={order.orderId} className="rounded border border-zinc-200 p-5">
-                            <div className="mb-3 flex items-start justify-between gap-4">
-                                <div>
-                                    <p className="text-sm text-zinc-500">주문번호 {order.orderUid}</p>
-                                    <p className="mt-1 text-sm font-semibold text-zinc-900">
-                                        {STATUS_LABEL[order.orderStatus] ?? order.orderStatus}
-                                    </p>
-                                </div>
-                                {(order.orderStatus === "PENDING" || order.orderStatus === "PAID") && (
-                                    <CancelOrderButton orderId={order.orderId} paid={order.orderStatus === "PAID"} />
-                                )}
-                            </div>
-
-                            <ul className="divide-y divide-zinc-100">
-                                {order.orderItemResponseDTOList.map((item) => {
-                                    const product = productMap.get(item.productId);
-                                    return (
-                                        <li key={item.productId} className="flex items-center justify-between py-2">
-                                            <div>
-                                                <p className="font-medium">{item.productName ?? product?.name ?? `상품 #${item.productId}`}</p>
-                                                <p className="text-sm text-zinc-500">
-                                                    {item.curOrderItemPrice.toLocaleString()}원 x {item.quantity}개
-                                                </p>
-                                            </div>
-                                            <p className="font-semibold">{item.totalOrderItemPrice.toLocaleString()}원</p>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-
-                            <div className="mt-3 flex items-center justify-between border-t border-zinc-200 pt-3">
-                                <span className="font-bold">총 결제금액</span>
-                                <span className="font-bold">{order.totalOrderPrice.toLocaleString()}원</span>
-                            </div>
-                        </li>
+                        <Receipt
+                            key={order.orderId}
+                            heading="주문 영수증"
+                            badge={STATUS_LABEL[order.orderStatus] ?? order.orderStatus}
+                            meta={[{ label: "주문 번호", value: String(order.orderUid) }]}
+                            items={order.orderItemResponseDTOList.map((item) => {
+                                const fallback = productMap.get(item.productId);
+                                return {
+                                    id: item.productId,
+                                    name: item.productName ?? fallback?.name ?? "상품 정보 없음",
+                                    unitPrice: item.curOrderItemPrice,
+                                    quantity: item.quantity,
+                                    lineTotal: item.totalOrderItemPrice,
+                                };
+                            })}
+                            totalLabel="총 결제 금액"
+                            totalPrice={order.totalOrderPrice}
+                            headerAction={
+                                (order.orderStatus === "PENDING" || order.orderStatus === "PAID") && (
+                                    <CancelOrderButton
+                                        orderId={order.orderId}
+                                        paid={order.orderStatus === "PAID"}
+                                    />
+                                )
+                            }
+                        />
                     ))}
-                </ul>
+                </div>
             )}
-
-            <Link href="/profile" className="mt-6 inline-block text-sm text-zinc-500 hover:text-zinc-900">
-                ← 마이페이지로
-            </Link>
-        </div>
+        </PageShell>
     );
 }
