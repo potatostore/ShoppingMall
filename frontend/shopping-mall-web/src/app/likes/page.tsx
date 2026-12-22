@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/ui/EmptyState";
+import PageShell from "../components/ui/PageShell";
 
 const myLikesUrl = `${CLIENT_API_URL}/users/me/likes`;
 
@@ -15,7 +18,6 @@ type LikedProduct = {
 };
 
 export default function LikesPage() {
-    // null = 불러오는 중, "unauthorized" = 로그인 필요
     const [likes, setLikes] = useState<LikedProduct[] | "unauthorized" | "error" | null>(null);
 
     useEffect(() => {
@@ -23,9 +25,7 @@ export default function LikesPage() {
 
         authFetch(myLikesUrl)
             .then(async (res) => {
-                if (cancelled) {
-                    return;
-                }
+                if (cancelled) return;
                 if (res.status === 401) {
                     setLikes("unauthorized");
                     return;
@@ -38,9 +38,7 @@ export default function LikesPage() {
                 setLikes(data ?? []);
             })
             .catch(() => {
-                if (!cancelled) {
-                    setLikes("error");
-                }
+                if (!cancelled) setLikes("error");
             });
 
         return () => {
@@ -56,42 +54,73 @@ export default function LikesPage() {
     };
 
     return (
-        <div className="mx-auto max-w-3xl p-6">
-            <h1 className="mb-6 text-2xl font-bold">찜한 상품</h1>
-
-            {likes === null && <p className="text-zinc-500">불러오는 중...</p>}
-            {likes === "unauthorized" && (
-                <p className="text-red-600">
-                    로그인이 필요합니다. <Link href="/login" className="underline">로그인하러 가기</Link>
-                </p>
+        <PageShell
+            eyebrow="쇼핑"
+            title="찜한 상품"
+            size="md"
+            actions={
+                <Link href="/profile" className="inline-flex min-h-11 items-center px-1 text-sm text-ink-secondary underline underline-offset-4 hover:text-ink">
+                    내 정보
+                </Link>
+            }
+        >
+            {likes === null && (
+                <div className="space-y-3">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                        <div key={idx} className="h-20 animate-pulse border border-line bg-surface" />
+                    ))}
+                </div>
             )}
-            {likes === "error" && <p className="text-red-600">찜 목록을 불러오지 못했습니다.</p>}
-            {Array.isArray(likes) && likes.length === 0 && <p className="text-zinc-500">찜한 상품이 없습니다.</p>}
+
+            {likes === "unauthorized" && (
+                <EmptyState
+                    title="로그인이 필요합니다."
+                    description="찜한 상품 목록을 보려면 로그인해 주세요."
+                    actionHref="/login"
+                    actionLabel="로그인하러 가기"
+                />
+            )}
+
+            {likes === "error" && (
+                <EmptyState
+                    title="찜한 상품을 불러오지 못했습니다."
+                    description="잠시 후 다시 시도해 주세요."
+                />
+            )}
+
+            {Array.isArray(likes) && likes.length === 0 && (
+                <EmptyState
+                    title="찜한 상품이 없습니다."
+                    description="마음에 드는 상품에서 찜하기를 눌러 저장해 보세요."
+                    actionHref="/products"
+                    actionLabel="전체 상품 보기"
+                />
+            )}
+
             {Array.isArray(likes) && likes.length > 0 && (
-                <ul className="divide-y divide-zinc-200 rounded border border-zinc-200">
+                <ul className="divide-y divide-line border-y border-line">
                     {likes.map((item) => (
-                        <li key={item.productId} className="flex items-center justify-between p-4">
-                            <Link href={`/products/${item.productId}`} className="hover:underline">
-                                <p className="font-medium text-zinc-900">{item.name}</p>
-                                <p className="text-sm text-zinc-500">
-                                    {item.price.toLocaleString("ko-KR")}원 · {item.stock > 0 ? `재고 ${item.stock}개` : "품절"}
-                                </p>
+                        <li key={item.productId} className="flex items-center justify-between gap-4 py-4">
+                            <Link href={`/products/${item.productId}`} className="group flex min-w-0 items-center gap-4">
+                                <div className="flex h-16 w-14 shrink-0 items-center justify-center border border-line bg-surface text-lg text-ink-muted">
+                                    {item.name.slice(0, 1)}
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="truncate text-sm font-medium text-ink group-hover:underline group-hover:underline-offset-4">
+                                        {item.name}
+                                    </p>
+                                    <p className="mt-1 text-xs tabular-nums text-ink-secondary">
+                                        {item.price.toLocaleString("ko-KR")}원 · {item.stock > 0 ? `재고 ${item.stock}개` : "품절"}
+                                    </p>
+                                </div>
                             </Link>
-                            <button
-                                type="button"
-                                onClick={() => handleUnlike(item.productId)}
-                                className="rounded border border-zinc-300 px-3 py-1 text-sm text-zinc-700 hover:bg-zinc-50"
-                            >
+                            <Button variant="secondary" size="sm" onClick={() => handleUnlike(item.productId)}>
                                 찜 취소
-                            </button>
+                            </Button>
                         </li>
                     ))}
                 </ul>
             )}
-
-            <Link href="/profile" className="mt-6 inline-block text-sm text-zinc-500 hover:text-zinc-900">
-                ← 마이페이지로
-            </Link>
-        </div>
+        </PageShell>
     );
 }

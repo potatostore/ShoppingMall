@@ -14,24 +14,31 @@ export default function ProfileMenu() {
     const menuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
+        if (!open) return;
+
         const handleClickOutside = (e: MouseEvent) => {
             if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
                 setOpen(false);
             }
         };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setOpen(false);
+        };
 
         document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [open]);
 
     const handleLogout = async () => {
         setLoggingOut(true);
         try {
-            await authFetch(logoutApiUrl, {
-                method: "DELETE",
-            });
+            await authFetch(logoutApiUrl, { method: "DELETE" });
         } catch {
-            // 통신 실패해도 일단 로그인 페이지로 보냄
+            // 통신 실패해도 로그인 페이지로 이동
         } finally {
             setOpen(false);
             setLoggingOut(false);
@@ -43,26 +50,44 @@ export default function ProfileMenu() {
     return (
         <div ref={menuRef} className="relative">
             <button
+                type="button"
                 onClick={() => setOpen((prev) => !prev)}
-                aria-label="프로필 메뉴"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-white"
+                aria-expanded={open}
+                aria-label="내 계정 메뉴"
+                className="inline-flex h-11 cursor-pointer items-center border border-line-strong bg-background px-3 text-xs font-medium text-ink transition-colors hover:bg-ink hover:text-on-ink"
             >
-                👤
+                내 정보
             </button>
 
             {open && (
-                <div className="absolute right-0 mt-2 w-40 overflow-hidden rounded border border-zinc-200 bg-white shadow-lg">
+                <div className="absolute right-0 top-11 z-40 w-40 border border-line-strong bg-background py-1 text-sm text-ink">
                     <Link
                         href="/profile"
                         onClick={() => setOpen(false)}
-                        className="block px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50"
+                        className="block px-4 py-2 transition-colors hover:bg-surface"
                     >
-                        프로필 변경
+                        내 정보
                     </Link>
+                    <Link
+                        href="/orders"
+                        onClick={() => setOpen(false)}
+                        className="block px-4 py-2 transition-colors hover:bg-surface"
+                    >
+                        주문 내역
+                    </Link>
+                    <Link
+                        href="/likes"
+                        onClick={() => setOpen(false)}
+                        className="block px-4 py-2 transition-colors hover:bg-surface"
+                    >
+                        찜한 상품
+                    </Link>
+                    <div className="my-1 border-t border-line" />
                     <button
+                        type="button"
                         onClick={handleLogout}
                         disabled={loggingOut}
-                        className="block w-full px-4 py-2 text-left text-sm text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                        className="block w-full cursor-pointer px-4 py-2 text-left text-ink-secondary transition-colors hover:bg-surface hover:text-ink disabled:opacity-45"
                     >
                         {loggingOut ? "로그아웃 중..." : "로그아웃"}
                     </button>

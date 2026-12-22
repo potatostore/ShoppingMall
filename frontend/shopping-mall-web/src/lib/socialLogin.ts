@@ -82,7 +82,9 @@ export function callbackUrl(provider: SocialProvider): string {
 function requireClientId(provider: SocialProvider): string {
     const { value, envName } = CLIENT_IDS[provider];
     if (!value) {
-        throw new SocialLoginError(`${providerLabel(provider)} 로그인 설정이 없습니다. (${envName})`);
+        // 설정 이름은 개발자용이라 콘솔에만 남긴다
+        console.warn(`[social-login] ${envName} is not set`);
+        throw new SocialLoginError(`${providerLabel(provider)} 로그인을 지금 사용할 수 없습니다. 다른 방법으로 로그인해 주세요.`);
     }
     return value;
 }
@@ -110,7 +112,7 @@ function loadScript(src: string): Promise<void> {
         script.onerror = () => {
             scriptPromises.delete(src);
             script.remove();
-            reject(new SocialLoginError("로그인 모듈을 불러오지 못했습니다. 잠시 후 다시 시도해주세요."));
+            reject(new SocialLoginError("로그인 화면을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."));
         };
         document.head.appendChild(script);
     });
@@ -132,7 +134,7 @@ export async function startSocialLogin(provider: SocialProvider, next = "/"): Pr
         await loadScript(KAKAO_SDK_URL);
         const kakao = window.Kakao;
         if (!kakao) {
-            throw new SocialLoginError("카카오 로그인 모듈을 불러오지 못했습니다.");
+            throw new SocialLoginError("카카오 로그인 화면을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
         }
         if (!kakao.isInitialized()) {
             kakao.init(clientId);
@@ -145,7 +147,7 @@ export async function startSocialLogin(provider: SocialProvider, next = "/"): Pr
         await loadScript(GOOGLE_SDK_URL);
         const google = window.google;
         if (!google) {
-            throw new SocialLoginError("구글 로그인 모듈을 불러오지 못했습니다.");
+            throw new SocialLoginError("구글 로그인 화면을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
         }
         google.accounts.oauth2
             .initCodeClient({

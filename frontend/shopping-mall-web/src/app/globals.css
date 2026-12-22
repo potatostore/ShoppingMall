@@ -4,78 +4,68 @@
 @custom-variant book (@media (min-aspect-ratio: 1/1));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #ffffff;
+  --surface: #f5f5f5;
+  --surface-strong: #eaeaea;
+  --ink: #0a0a0a;
+  --ink-secondary: #525252;
+  /* 흰 바탕 5.3:1, surface 바탕 4.9:1 (규칙집 2장) */
+  --ink-muted: #6b6b6b;
+  --line: #e4e4e4;
+  --line-strong: #0a0a0a;
+  --danger: #dc2626;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-batang: var(--font-gowun-batang);
-  --font-label: var(--font-ibm-plex-kr);
-  --color-ink: #1d1b18;
-  --color-ink-soft: #6d685f;
-  --color-paper: #f6f3ec;
-  --color-fold: #d8d3c7;
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-danger: var(--danger);
+  /* 검정 면 위의 글자 */
+  --color-on-ink: var(--bg);
+  /* 글꼴은 역할 이름으로만 쓴다 (규칙집 3장). 글꼴을 바꿀 때는 layout.tsx 와 이 세 줄만 고친다 */
+  --font-sans: var(--font-ibm-plex-kr), -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-display: var(--font-noto-serif-kr), "AppleMyungjo", serif;
+  /* 영어로 남긴 제목·인용구 전용 (한글은 제목용 글꼴로 넘어간다) */
+  --font-display-latin: var(--font-bodoni-moda), var(--font-noto-serif-kr), serif;
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif, 'Courier New', Courier, monospace;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  word-break: keep-all;
 }
 
-table { 
-  width: 100%; 
-  border-collapse: collapse; 
-}
-
-table td { 
-  padding: 5px 0; 
-}
-
-.right { 
-  text-align: right; 
-}
-
-.total { 
-  font-weight: bold; 
-  font-size: 1.1em; 
-}
-
-/* 잡지 화면에서는 트랙패드를 튕겨도 흰 바탕이 드러나지 않게 한다 */
+/* 잡지 화면에서는 트랙패드 바운스 시에도 여백이 드러나지 않게 고정 */
 html:has(.magazine-root),
 html:has(.magazine-root) body {
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--color-paper);
+  background: var(--ink);
 }
 
-/* 책장 넘김 */
+/* 다중 세그먼트 종이 곡률 책장 넘김 스테이지 */
 .turn-stage {
-  perspective: 2400px;
+  perspective: 2600px;
   perspective-origin: 50% 50%;
 }
 
 .turn-stage-sheet {
-  perspective: 1600px;
+  perspective: 1800px;
   perspective-origin: 0% 50%;
 }
-
-.turn-leaf {
-  transform-style: preserve-3d;
-  will-change: transform;
-  animation-duration: var(--turn-ms);
-  animation-timing-function: cubic-bezier(0.35, 0.05, 0.25, 1);
-  animation-fill-mode: both;
-}
-
-.turn-leaf-forward { transform-origin: left center; animation-name: turn-forward; }
-.turn-leaf-backward { transform-origin: right center; animation-name: turn-backward; }
-.turn-leaf-out { transform-origin: left center; animation-name: turn-out; }
-.turn-leaf-in { transform-origin: left center; animation-name: turn-in; }
 
 .turn-face {
   position: absolute;
@@ -84,43 +74,17 @@ html:has(.magazine-root) body {
   backface-visibility: hidden;
 }
 
-.turn-face-back { transform: rotateY(180deg); }
-
-.turn-shade {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  pointer-events: none;
-  animation: turn-shade var(--turn-ms) ease-in-out both;
+.turn-face-back {
+  transform: rotateY(180deg);
 }
 
 .book-spine {
-  background: linear-gradient(to right, transparent, rgb(0 0 0 / 0.1) 48%, rgb(0 0 0 / 0.16) 50%, rgb(0 0 0 / 0.1) 52%, transparent);
-}
-
-@keyframes turn-forward {
-  0% { transform: rotateY(0deg); }
-  45% { transform: rotateY(-80deg) skewY(-1.5deg); }
-  100% { transform: rotateY(-180deg); }
-}
-
-@keyframes turn-backward {
-  0% { transform: rotateY(0deg); }
-  45% { transform: rotateY(80deg) skewY(1.5deg); }
-  100% { transform: rotateY(180deg); }
-}
-
-@keyframes turn-out {
-  0% { transform: rotateY(0deg); }
-  100% { transform: rotateY(-112deg); }
-}
-
-@keyframes turn-in {
-  0% { transform: rotateY(-112deg); }
-  100% { transform: rotateY(0deg); }
-}
-
-@keyframes turn-shade {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 1; }
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgb(0 0 0 / 0.08) 46%,
+    rgb(0 0 0 / 0.22) 50%,
+    rgb(0 0 0 / 0.08) 54%,
+    transparent
+  );
 }
