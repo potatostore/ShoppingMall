@@ -9,10 +9,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // 서비스 메서드의 실제 트랜잭션 설정(readOnly 여부)을 확인하려고 테스트 자체 트랜잭션은 끔
 @DataJpaTest
@@ -34,5 +36,13 @@ class CartServiceTransactionTest {
         cartService.deleteCart(1L);
 
         assertThat(cartRepository.findByUserId(1L)).isEmpty();
+    }
+
+    @Test
+    void duplicateUserId_violatesUniqueConstraint(){
+        cartRepository.save(Cart.builder().userId(1L).build());
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> cartRepository.save(Cart.builder().userId(1L).build()));
     }
 }

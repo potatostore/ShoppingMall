@@ -18,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
@@ -113,6 +114,53 @@ public class UserServiceTest {
 
         assertThrows(AlreadyExistException.class, () -> userService.patchUserInfo(1L, updateUserDTO));
         assertThat(existUser.getEmail()).isEqualTo("qwer1234@gmail.com");
+    }
+
+    @Test
+    void patchUserDuplicateEmailRaceTest(){
+        User existUser = User.builder()
+                .email("qwer1234@gmail.com")
+                .logInPassword("encodedPassword")
+                .name("김민준")
+                .role("USER")
+                .phoneNumber("01011111111")
+                .birthday(LocalDate.of(2026, 8, 27))
+                .build();
+
+        UserUpdateDTO updateUserDTO = UserUpdateDTO.builder()
+                .email("race@gmail.com")
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(existUser));
+        when(userRepository.existsByEmail("race@gmail.com")).thenReturn(false);
+        doThrow(new DataIntegrityViolationException("duplicate email")).when(userRepository).flush();
+
+        assertThrows(AlreadyExistException.class, () -> userService.patchUserInfo(1L, updateUserDTO));
+    }
+
+    @Test
+    void putUserDuplicateEmailRaceTest(){
+        User existUser = User.builder()
+                .email("qwer1234@gmail.com")
+                .logInPassword("encodedPassword")
+                .name("김민준")
+                .role("USER")
+                .phoneNumber("01011111111")
+                .birthday(LocalDate.of(2026, 8, 27))
+                .build();
+
+        UserUpdateDTO updateUserDTO = UserUpdateDTO.builder()
+                .name("김민준")
+                .email("race@gmail.com")
+                .phoneNumber("01011111111")
+                .birthday(LocalDate.of(2026, 8, 27))
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(existUser));
+        when(userRepository.existsByEmail("race@gmail.com")).thenReturn(false);
+        doThrow(new DataIntegrityViolationException("duplicate email")).when(userRepository).flush();
+
+        assertThrows(AlreadyExistException.class, () -> userService.putUserInfo(1L, updateUserDTO));
     }
 
     @Test

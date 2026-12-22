@@ -119,6 +119,7 @@ public class UserService {
         checkEmailChangeable(patchUser, userUpdateDTO.getEmail());
 
         patchUser.patchUser(userUpdateDTO);
+        flushUserUpdate();
 
         return new UserResponseDTO(patchUser);
     }
@@ -134,6 +135,7 @@ public class UserService {
         checkEmailChangeable(putUser, userUpdateDTO.getEmail());
 
         putUser.putUser(userUpdateDTO);
+        flushUserUpdate();
 
         return new UserResponseDTO(putUser);
     }
@@ -167,6 +169,15 @@ public class UserService {
     private void checkEmailChangeable(User user, String newEmail){
         if(newEmail != null && !newEmail.isBlank() && !newEmail.equals(user.getEmail())){
             checkDuplicateEmail(newEmail);
+        }
+    }
+
+    // existsByEmail 확인과 UPDATE flush 사이에 같은 이메일이 끼어든 경우 unique 제약 위반을 400으로 변환
+    private void flushUserUpdate(){
+        try {
+            userRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new AlreadyExistException(ErrorCode.USER_ALREADY_EXIST);
         }
     }
 }

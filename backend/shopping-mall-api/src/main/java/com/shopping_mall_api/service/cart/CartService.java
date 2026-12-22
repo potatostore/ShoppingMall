@@ -8,6 +8,7 @@ import com.shopping_mall_api.entity.cart.Cart;
 import com.shopping_mall_api.entity.cart.CartItem;
 import com.shopping_mall_api.entity.product.Product;
 import com.shopping_mall_api.global.config.CheckConfig;
+import com.shopping_mall_api.global.exception.AlreadyExistException;
 import com.shopping_mall_api.global.exception.ErrorCode;
 import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.repository.cart.CartItemRepository;
@@ -15,6 +16,7 @@ import com.shopping_mall_api.repository.cart.CartRepository;
 import com.shopping_mall_api.repository.product.ProductRepository;
 import com.shopping_mall_api.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,7 +41,11 @@ public class CartService {
                 .userId(userId)
                 .build();
 
-        return new CartResponseDTO(cartRepository.save(createCart));
+        try {
+            return new CartResponseDTO(cartRepository.save(createCart));
+        } catch (DataIntegrityViolationException e) {
+            throw new AlreadyExistException(ErrorCode.CART_ALREADY_EXIST);
+        }
     }
 
     @Transactional

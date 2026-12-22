@@ -8,6 +8,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -19,6 +20,7 @@ public class OrderResponseDTO {
     private List<OrderItemResponseDTO> orderItemResponseDTOList;
     private Long totalOrderPrice;
     private OrderStatus orderStatus;
+    private LocalDateTime createdAt;
 
     @Builder
     public OrderResponseDTO(Order order){
@@ -31,5 +33,6 @@ public class OrderResponseDTO {
                 : List.of();
         this.totalOrderPrice = order.getTotalOrderPrice();
         this.orderStatus = order.getOrderStatus();
+        this.createdAt = order.getCreatedAt();
     }
 }

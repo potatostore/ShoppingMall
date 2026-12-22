@@ -12,6 +12,8 @@ import com.shopping_mall_api.dto.product.productDetail.ProductDetailUpdateDTO;
 import com.shopping_mall_api.global.constant.ApiURLNames;
 import com.shopping_mall_api.service.product.ProductService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -176,19 +178,20 @@ public class ProductControllerTest {
                 .andExpect(jsonPath("$.data.productDetailResponseDTOList[0].detail").value("product-test-detail"));
     }
 
-    @Test
-    void patchProduct_successTest() throws Exception{
+    @ParameterizedTest(name = "name = {0}")
+    @ValueSource(strings = {"water", "감자 1kg (Apple Box)"})
+    void patchProduct_successTest(String name) throws Exception{
         Long productId = 1L;
         ProductResponseDTO productResponseDTO = new ProductResponseDTO(
                 productId,
-                "water",
+                name,
                 20260907L,
                 List.of(new ProductDetailResponseDTO("product-test-detail")),
                 100L
         );
 
         ProductUpdateDTO productUpdateDTO = ProductUpdateDTO.builder()
-                .name("water")
+                .name(name)
                 .price(20260907L)
                 .productDetailUpdateDTOList(List.of(new ProductDetailUpdateDTO("product-test-detail")))
                 .build();
@@ -201,7 +204,7 @@ public class ProductControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("success"))
                 .andExpect(jsonPath("$.message").value("Success : patch product (1)"))
-                .andExpect(jsonPath("$.data.name").value("water"))
+                .andExpect(jsonPath("$.data.name").value(name))
                 .andExpect(jsonPath("$.data.price").value(20260907L))
                 .andExpect(jsonPath("$.data.productDetailResponseDTOList[0].detail").value("product-test-detail"));
     }
@@ -209,7 +212,7 @@ public class ProductControllerTest {
     @Test
     void patchProduct_InvalidNameTest() throws Exception{
         ProductUpdateDTO productUpdateDTO = ProductUpdateDTO.builder()
-                .name("1029387412093784")
+                .name("a".repeat(101))
                 .price(20260907L)
                 .productDetailUpdateDTOList(List.of(new ProductDetailUpdateDTO("product-test-detail")))
                 .build();
@@ -219,7 +222,7 @@ public class ProductControllerTest {
                         .content(objectMapper.writeValueAsString(productUpdateDTO)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value("error"))
-                .andExpect(jsonPath("$.message").value("Product name must be 3~20 length"));
+                .andExpect(jsonPath("$.message").value("Product name must be at most 100 characters"));
 
         verifyNoInteractions(productService);
     }

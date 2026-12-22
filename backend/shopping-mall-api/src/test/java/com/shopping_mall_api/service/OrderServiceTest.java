@@ -39,6 +39,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -529,14 +530,17 @@ public class OrderServiceTest {
                 .orderItemList(List.of(orderItem))
                 .orderStatus(OrderStatus.PENDING)
                 .build();
+        LocalDateTime orderedAt = LocalDateTime.of(2026, 9, 1, 12, 0);
+        ReflectionTestUtils.setField(existOrder, "createdAt", orderedAt);
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(existUser));
-        when(orderRepository.findByUser_UserId(1L)).thenReturn(List.of(existOrder));
+        when(orderRepository.findByUser_UserIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(existOrder));
 
         List<OrderResponseDTO> resultList = orderService.getOrdersWithUserId(1L);
         OrderResponseDTO result = resultList.getFirst();
         
         assertThat(result.getTotalOrderPrice()).isEqualTo(20260901L);
+        assertThat(result.getCreatedAt()).isEqualTo(orderedAt);
         assertThat(result.getOrderItemResponseDTOList().getFirst().getCurOrderItemPrice()).isEqualTo(20260901L);
         assertThat(result.getOrderItemResponseDTOList().getFirst().getTotalOrderItemPrice()).isEqualTo(20260901L);
         assertThat(result.getOrderItemResponseDTOList().getFirst().getQuantity()).isEqualTo(1L);
@@ -624,7 +628,7 @@ public class OrderServiceTest {
 
         OrderUpdateDTO orderUpdateDTO = new OrderUpdateDTO(List.of(orderItemUpdateDTO));
 
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
         when(productRepository.decreaseStock(1L, 2L)).thenReturn(1);
 
         OrderResponseDTO result = orderService.patchOrder(1L, 1L, orderUpdateDTO);
@@ -646,7 +650,7 @@ public class OrderServiceTest {
                 .orderStatus(OrderStatus.PENDING)
                 .build();
 
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
 
         orderService.patchOrder(1L, 1L, new OrderUpdateDTO(List.of(new OrderItemUpdateDTO(1L, 2L))));
 
@@ -662,7 +666,7 @@ public class OrderServiceTest {
                 .orderStatus(OrderStatus.PENDING)
                 .build();
 
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
         when(productRepository.decreaseStock(1L, 9L)).thenReturn(0);
 
         assertThrows(OutOfStockException.class,
@@ -679,7 +683,7 @@ public class OrderServiceTest {
 
         OrderUpdateDTO orderUpdateDTO = new OrderUpdateDTO(List.of(new OrderItemUpdateDTO(1L, 3L)));
 
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
 
         assertThrows(InvalidOrderStatusException.class, () -> orderService.patchOrder(1L, 1L, orderUpdateDTO));
         assertThat(existOrder.getOrderItemList().getFirst().getQuantity()).isEqualTo(1L);
@@ -694,9 +698,18 @@ public class OrderServiceTest {
 
         OrderUpdateDTO orderUpdateDTO = new OrderUpdateDTO(List.of(orderItemUpdateDTO));
 
-        when(orderRepository.findById(999L)).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(999L, 999L)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> orderService.patchOrder(999L, 999L, orderUpdateDTO));
+    }
+
+    @Test
+    void patchOrder_otherUsersOrderTest(){
+        OrderUpdateDTO orderUpdateDTO = new OrderUpdateDTO(List.of(new OrderItemUpdateDTO(1L, 3L)));
+
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 999L)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> orderService.patchOrder(999L, 1L, orderUpdateDTO));
     }
 
     private Order paidOrder(){
@@ -914,7 +927,7 @@ public class OrderServiceTest {
                 .orderStatus(OrderStatus.PENDING)
                 .build();
 
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
 
         orderService.deleteOrder(1L);
 
@@ -932,7 +945,7 @@ public class OrderServiceTest {
                 .build();
         existOrder.completePayment("test-payment-key");
 
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
 
         orderService.deleteOrder(1L);
 
@@ -942,7 +955,7 @@ public class OrderServiceTest {
 
     @Test
     void deleteOrder_orderNotFoundExceptionTest(){
-        when(orderRepository.findById(999L)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> orderService.deleteOrder(999L));
     }

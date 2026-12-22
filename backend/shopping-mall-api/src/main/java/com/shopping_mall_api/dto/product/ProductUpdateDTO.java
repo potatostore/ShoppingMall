@@ -3,7 +3,7 @@ package com.shopping_mall_api.dto.product;
 import com.shopping_mall_api.dto.product.productDetail.ProductDetailUpdateDTO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -16,7 +16,7 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 public class ProductUpdateDTO {
-    @Pattern(regexp = "^$|[a-z]{3,20}|[가-힣]{3,20}", message = "Product name must be 3~20 length")
+    @Size(max = 100, message = "Product name must be at most 100 characters")
     private String name;
 
     @Min(value = 0, message = "product price must not be negative")

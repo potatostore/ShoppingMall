@@ -25,6 +25,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -71,7 +72,8 @@ public class OrderControllerTest {
                 orderId,
                 List.of(orderItemResponseDTO),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         when(orderService.createOrder(any(Long.class), any(OrderCreateDTO.class))).thenReturn(orderResponseDTO);
@@ -87,7 +89,8 @@ public class OrderControllerTest {
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].curOrderItemPrice").value(20260908L))
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].quantity").value(1L))
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].totalOrderItemPrice").value(20260908L))
-                .andExpect(jsonPath("$.data.totalOrderPrice").value(20260908L));
+                .andExpect(jsonPath("$.data.totalOrderPrice").value(20260908L))
+                .andExpect(jsonPath("$.data.createdAt").value("2026-09-08T12:00:00"));
     }
 
     @Test
@@ -97,7 +100,8 @@ public class OrderControllerTest {
                 1L,
                 List.of(),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
@@ -127,7 +131,8 @@ public class OrderControllerTest {
                 orderId,
                 List.of(orderItemResponseDTO),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         TossPaymentRequestDTO tossPaymentRequestDTO = TossPaymentRequestDTO.builder()
@@ -185,7 +190,8 @@ public class OrderControllerTest {
                 orderId,
                 List.of(orderItemResponseDTO),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         when(orderService.getOrders()).thenReturn(List.of(orderResponseDTO));
@@ -222,7 +228,8 @@ public class OrderControllerTest {
                 orderId,
                 List.of(orderItemResponseDTO),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         when(orderService.getOrdersWithUserId(any(Long.class))).thenReturn(List.of(orderResponseDTO));
@@ -262,7 +269,8 @@ public class OrderControllerTest {
                 orderId,
                 List.of(orderItemResponseDTO),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         when(orderService.getOrderWithUserId(userId, orderId)).thenReturn(orderResponseDTO);
@@ -302,7 +310,8 @@ public class OrderControllerTest {
                 orderId,
                 List.of(orderItemResponseDTO),
                 20260908L,
-                OrderStatus.PENDING
+                OrderStatus.PENDING,
+                LocalDateTime.of(2026, 9, 8, 12, 0)
         );
 
         OrderItemUpdateDTO orderItemUpdateDTO = OrderItemUpdateDTO.builder()
@@ -370,7 +379,7 @@ public class OrderControllerTest {
                 userId, null, List.of(new SimpleGrantedAuthority("USER"))
         );
 
-        OrderResponseDTO canceled = new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED);
+        OrderResponseDTO canceled = new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED, LocalDateTime.of(2026, 9, 8, 12, 0));
 
         when(orderService.cancelOrder(1L, 1L, "단순 변심")).thenReturn(canceled);
 
@@ -396,7 +405,7 @@ public class OrderControllerTest {
         );
 
         when(orderService.cancelOrder(1L, 1L, null))
-                .thenReturn(new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED));
+                .thenReturn(new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED, LocalDateTime.of(2026, 9, 8, 12, 0)));
 
         SecurityContextHolder.getContext().setAuthentication(auth);
 
