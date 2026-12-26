@@ -29,8 +29,19 @@ fi
 [ -n "$COMMAND" ] || exit 0
 [ -n "$HOOK_CWD" ] && [ -d "$HOOK_CWD" ] || HOOK_CWD="$PWD"
 
-# 따옴표 안 글자(커밋 메시지 등)는 명령으로 보지 않도록 가린다
-MASKED=$(printf '%s\n' "$COMMAND" | sed -E "s/\"[^\"]*\"/\"_\"/g; s/'[^']*'/'_'/g")
+# here-doc 본문(<<EOF ... EOF)은 명령이 아니라 글이므로 뺀다 (PR 본문·파일 내용에 적힌 "git push" 오탐 방지)
+STRIPPED=$(printf '%s\n' "$COMMAND" | awk '
+    d != "" { t = $0; sub(/\r$/, "", t); sub(/^[ \t]+/, "", t); if (t == d) d = ""; next }
+    { print }
+    match($0, /<<-?[ \t]*[^ \t;&|<>]+/) && substr($0, RSTART + 2, 1) != "<" {
+        d = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*/, "", d); gsub(/[^A-Za-z0-9_]/, "", d)
+    }')
+
+# 공백 없는 따옴표 단어(경로, 브랜치 이름: -C "C:/repo", "main")는 따옴표만 벗기고,
+# 나머지 따옴표 안 글자(커밋 메시지 등)는 명령으로 보지 않도록 가린다
+MASKED=$(printf '%s\n' "$STRIPPED" \
+  | sed -E "s/\"([^\" 	;&|]*)\"/\1/g; s/'([^' 	;&|]*)'/\1/g" \
+  | sed -E "s/\"[^\"]*\"/\"_\"/g; s/'[^']*'/'_'/g")
 
 # 명령 구간 나누기: && || ; | 줄바꿈
 SEGMENTS=$(printf '%s\n' "$MASKED" | sed -E 's/&&|\|\|/\n/g; s/[;|]/\n/g')
