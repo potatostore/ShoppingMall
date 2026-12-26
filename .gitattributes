@@ -1,0 +1,2 @@
+# 훅 스크립트는 bash 가 실행하므로 Windows 에서도 LF 로 둔다
+*.sh text eol=lf
