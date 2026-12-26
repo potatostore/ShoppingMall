@@ -206,3 +206,7 @@ mysql_data/
 
 # Ignore IDE config for backend
 backend/.idea/
+
+# Claude Code 역할별 세션 worktree (CLAUDE.md 오케스트레이션 참고)
+.claude/worktrees/
+.claude/settings.local.json
