@@ -91,6 +91,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/require-role-note.sh\"",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }
