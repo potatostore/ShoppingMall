@@ -217,10 +217,11 @@ public class OrderServiceTest {
                 .orderItemList(List.of(orderItem))
                 .build();
 
+        ReflectionTestUtils.setField(existUser, "userId", 1L);
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.confirm(tossPaymentRequestDTO)).thenReturn(tossResponse);
 
-        OrderResponseDTO result = orderService.authTossPayment(tossPaymentRequestDTO);
+        OrderResponseDTO result = orderService.authTossPayment(1L, tossPaymentRequestDTO);
 
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(result.getOrderItemResponseDTOList().getFirst().getCurOrderItemPrice()).isEqualTo(20260901L);
@@ -246,7 +247,7 @@ public class OrderServiceTest {
         when(tossClient.confirm(tossPaymentRequestDTO)).thenReturn(mock(Payment.class));
         when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(cart));
 
-        orderService.authTossPayment(tossPaymentRequestDTO);
+        orderService.authTossPayment(1L, tossPaymentRequestDTO);
 
         // 결제한 1번 상품만 빠지고, 주문하지 않은 2번 상품은 남음
         assertThat(cart.getCartItemList())
@@ -268,7 +269,7 @@ public class OrderServiceTest {
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.confirm(tossPaymentRequestDTO)).thenReturn(mock(TossError.class));
 
-        assertThrows(PaymentException.class, () -> orderService.authTossPayment(tossPaymentRequestDTO));
+        assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, tossPaymentRequestDTO));
         verify(cartRepository, never()).findByUserId(any());
     }
 
@@ -297,7 +298,7 @@ public class OrderServiceTest {
         when(tossClient.confirm(request)).thenThrow(new ResourceAccessException("Read timed out"));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
 
-        orderService.authTossPayment(request);
+        orderService.authTossPayment(1L, request);
 
         // 응답은 유실됐지만 토스에서 승인 완료(DONE) → 결제 완료 처리(조회 결과의 paymentKey 저장), 재고는 그대로
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
@@ -314,7 +315,7 @@ public class OrderServiceTest {
         when(tossClient.confirm(request)).thenThrow(new ResourceAccessException("Read timed out"));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenThrow(new ResourceAccessException("Connect timed out"));
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
 
         // 실제 상태를 모르므로 실패로 단정하지 않음: PENDING 유지, 재고 유지, 502
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
@@ -332,7 +333,7 @@ public class OrderServiceTest {
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
                 .thenReturn(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
 
         // 승인 요청이 토스에 닿지 않음 → 다시 승인 요청할 수 있도록 PENDING 유지
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
@@ -349,7 +350,7 @@ public class OrderServiceTest {
         when(tossClient.confirm(request)).thenThrow(new ResourceAccessException("Read timed out"));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(aborted);
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_FAILED);
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.FAILED);
@@ -376,8 +377,8 @@ public class OrderServiceTest {
                 .thenThrow(new ResourceAccessException("Connect timed out"))
                 .thenReturn(done);
 
-        assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
-        OrderResponseDTO result = orderService.authTossPayment(request);
+        assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
+        OrderResponseDTO result = orderService.authTossPayment(1L, request);
 
         assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(existOrder.getPaymentKey()).isEqualTo("toss-test-payment-key");
@@ -393,7 +394,7 @@ public class OrderServiceTest {
         when(tossClient.confirm(request)).thenReturn(alreadyProcessed());
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenThrow(new ResourceAccessException("Connect timed out"));
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PENDING);
@@ -410,7 +411,7 @@ public class OrderServiceTest {
         when(tossClient.confirm(request)).thenReturn(alreadyProcessed());
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(aborted);
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_FAILED);
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.FAILED);
@@ -425,7 +426,7 @@ public class OrderServiceTest {
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.confirm(request)).thenReturn(new TossError("REJECT_CARD_PAYMENT", "한도초과 혹은 잔액부족으로 결제에 실패했습니다."));
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_FAILED);
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.FAILED);
@@ -446,7 +447,7 @@ public class OrderServiceTest {
 
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
 
-        OrderResponseDTO result = orderService.authTossPayment(tossPaymentRequestDTO);
+        OrderResponseDTO result = orderService.authTossPayment(1L, tossPaymentRequestDTO);
 
         // 재승인 요청은 토스를 다시 호출하지 않고 PAID 상태를 유지한 채 현재 주문을 반환
         assertThat(result.getTotalOrderPrice()).isEqualTo(20260901L);
@@ -484,7 +485,7 @@ public class OrderServiceTest {
             return mock(Payment.class);
         });
 
-        OrderResponseDTO result = orderService.authTossPayment(request);
+        OrderResponseDTO result = orderService.authTossPayment(1L, request);
 
         assertThat(result.getOrderUid()).isEqualTo(existOrder.getOrderUid());
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
@@ -505,7 +506,7 @@ public class OrderServiceTest {
             return new TossError("REJECT_CARD_PAYMENT", "한도초과 혹은 잔액부족으로 결제에 실패했습니다.");
         });
 
-        OrderResponseDTO result = orderService.authTossPayment(request);
+        OrderResponseDTO result = orderService.authTossPayment(1L, request);
 
         assertThat(result.getOrderUid()).isEqualTo(existOrder.getOrderUid());
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
@@ -530,7 +531,7 @@ public class OrderServiceTest {
             throw new ResourceAccessException("Read timed out");
         });
 
-        OrderResponseDTO result = orderService.authTossPayment(request);
+        OrderResponseDTO result = orderService.authTossPayment(1L, request);
 
         assertThat(result.getOrderUid()).isEqualTo(existOrder.getOrderUid());
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
@@ -552,7 +553,7 @@ public class OrderServiceTest {
         });
 
         InvalidOrderStatusException e = assertThrows(InvalidOrderStatusException.class,
-                () -> orderService.authTossPayment(request));
+                () -> orderService.authTossPayment(1L, request));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_STATUS_INVALID);
         assertThat(existOrder.getPaymentKey()).isEqualTo("stored-payment-key-BBB222");
@@ -575,7 +576,7 @@ public class OrderServiceTest {
             return mock(Payment.class);
         });
 
-        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(request));
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(1L, request));
 
         // 만료 때 복구한 재고를 다시 건드리지 않고, 수동 환불이 필요하다는 오류 로그를 남김
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.EXPIRED);
@@ -598,7 +599,7 @@ public class OrderServiceTest {
 
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
 
-        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(tossPaymentRequestDTO));
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(1L, tossPaymentRequestDTO));
         verify(tossClient, never()).confirm(any());
     }
 
@@ -612,7 +613,45 @@ public class OrderServiceTest {
 
         when(orderRepository.findByOrderUidForUpdate(999L)).thenReturn(Optional.empty());
 
-        assertThrows(NotFoundException.class, () -> orderService.authTossPayment(tossPaymentRequestDTO));
+        assertThrows(NotFoundException.class, () -> orderService.authTossPayment(1L, tossPaymentRequestDTO));
+    }
+
+    // 주문 주인(userId 1)이 아닌 회원(2)의 승인 요청은 없는 주문과 같은 404
+    @Test
+    void authTossPayment_otherUsersOrder_notFoundWithoutCallingTossTest(){
+        Order existOrder = pendingOrder();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> orderService.authTossPayment(2L, request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_NOT_FOUND);
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PENDING);
+        verifyNoInteractions(tossClient, productRepository);
+    }
+
+    @Test
+    void authTossPayment_otherUsersPaidOrder_doesNotReturnOrderTest(){
+        Order existOrder = paidOrder();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> orderService.authTossPayment(2L, request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_NOT_FOUND);
+        verifyNoInteractions(tossClient);
+    }
+
+    @Test
+    void authTossPayment_otherUsersOrderWithWrongAmount_hidesExistenceTest(){
+        Order existOrder = pendingOrder();
+        // 금액 불일치(400)보다 주인 확인이 먼저 → 금액을 바꿔 보내도 주문이 있는지 알 수 없음
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 999L);
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> orderService.authTossPayment(2L, request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_NOT_FOUND);
     }
 
     @Test
@@ -646,10 +685,11 @@ public class OrderServiceTest {
                         .orderItemList(List.of(orderItem))
                         .build();
 
+        ReflectionTestUtils.setField(existUser, "userId", 1L);
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.confirm(tossPaymentRequestDTO)).thenReturn(tossResponse);
 
-        assertThrows(PaymentException.class, () -> orderService.authTossPayment(tossPaymentRequestDTO));
+        assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, tossPaymentRequestDTO));
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.FAILED);
         verify(productRepository).increaseStock(1L, 1L);
     }
@@ -685,7 +725,8 @@ public class OrderServiceTest {
         
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         
-        assertThrows(UnmatchedPriceException.class, () -> orderService.authTossPayment(tossPaymentRequestDTO));
+        ReflectionTestUtils.setField(existUser, "userId", 1L);
+        assertThrows(UnmatchedPriceException.class, () -> orderService.authTossPayment(1L, tossPaymentRequestDTO));
     }
 
     @Test
@@ -1129,7 +1170,7 @@ public class OrderServiceTest {
 
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
 
-        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(request));
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(1L, request));
         verifyNoInteractions(tossClient);
     }
 

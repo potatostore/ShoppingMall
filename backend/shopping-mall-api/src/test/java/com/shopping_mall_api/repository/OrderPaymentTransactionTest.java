@@ -103,7 +103,7 @@ class OrderPaymentTransactionTest {
             return mock(Payment.class);
         });
 
-        orderService.authTossPayment(new TossPaymentRequestDTO("pk-race-1", saved.getOrderUid(), 1000L));
+        orderService.authTossPayment(user.getUserId(), new TossPaymentRequestDTO("pk-race-1", saved.getOrderUid(), 1000L));
 
         Order updated = orderRepository.findById(saved.getOrderId()).orElseThrow();
         assertThat(updated.getOrderStatus()).isEqualTo(OrderStatus.PAID);
@@ -126,7 +126,7 @@ class OrderPaymentTransactionTest {
             return mock(Payment.class);
         });
 
-        orderService.authTossPayment(new TossPaymentRequestDTO("pk-tx-1", saved.getOrderUid(), 1000L));
+        orderService.authTossPayment(user.getUserId(), new TossPaymentRequestDTO("pk-tx-1", saved.getOrderUid(), 1000L));
 
         assertThat(txActiveDuringHttp.get()).isFalse();
         assertThat(dbStatusDuringHttp.get()).isEqualTo(OrderStatus.PAYING);

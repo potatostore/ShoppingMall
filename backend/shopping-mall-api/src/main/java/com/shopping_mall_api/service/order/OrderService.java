@@ -115,12 +115,18 @@ public class OrderService {
     // 외부 토스 결제 승인 호출을 DB 트랜잭션 밖으로 분리:
     // TX1(행 잠금 + PENDING → PAYING 커밋) → Toss HTTP 호출(커넥션·락 점유 없음) → TX2(행 잠금 + 결과 반영)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public OrderResponseDTO authTossPayment(TossPaymentRequestDTO tossPaymentRequestDTO){
+    public OrderResponseDTO authTossPayment(Long userId, TossPaymentRequestDTO tossPaymentRequestDTO){
+        CheckConfig.npeCheck(userId, "userId");
         CheckConfig.npeCheck(tossPaymentRequestDTO, "tossPaymentRequestDTO");
 
         PaymentPreparation preparation = transactionOperations.execute(status -> {
             Order tossOrder = orderRepository.findByOrderUidForUpdate(tossPaymentRequestDTO.orderId())
                     .orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
+
+            // 본인 주문만 승인. 남의 주문은 없는 주문과 같은 404 → 금액·상태 확인보다 먼저 보아 존재 여부를 숨김
+            if(!userId.equals(tossOrder.getUser().getUserId())){
+                throw new NotFoundException(ErrorCode.ORDER_NOT_FOUND);
+            }
 
             if(!tossPaymentRequestDTO.amount().equals(tossOrder.getTotalOrderPrice())){
                 throw new UnmatchedPriceException(ErrorCode.ORDER_PRICE_UNMATCHED);
