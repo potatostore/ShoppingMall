@@ -2,9 +2,8 @@ name: MySQL schema check
 
 # 빈 MySQL 8.0 에 Flyway 를 적용하고 ddl-auto=validate 로 기동되는지 확인
 # ci-cd.yml 의 테스트는 H2 를 써서 MySQL 의 타입·문법 차이를 잡지 못함
+# 주의: validate 는 테이블·컬럼·타입만 봄. unique·FK·인덱스·NOT NULL·길이가 빠지거나 달라져도 통과함
 on:
-  push:
-    branches: [dev/mysql-schema-check] # [임시]
   pull_request:
     branches: [main]
     # 스키마(마이그레이션·엔티티·설정·의존성)에 영향이 있는 변경에서만 실행
@@ -59,42 +58,3 @@ jobs:
       - name: Fail if the MySQL test did not run
         working-directory: backend/shopping-mall-api
         run: grep -q 'tests="1" skipped="0" failures="0" errors="0"' build/test-results/test/TEST-com.shopping_mall_api.repository.MySqlSchemaValidationTest.xml
-
-      # ---------- [임시] 여기부터 재현·EXPLAIN. 결과를 받은 뒤 삭제 ----------
-      - name: "[temp] seed data"
-        run: mysql -h 127.0.0.1 -P 3306 -uroot --default-character-set=utf8mb4 --table schema_check < .github/schema-probe/seed.sql
-        env:
-          MYSQL_PWD: schema-check-${{ github.run_id }}
-
-      - name: "[temp] application probes and query plans"
-        working-directory: backend/shopping-mall-api
-        run: ./gradlew test --tests '*SchemaProbeTest'
-        env:
-          PROBE_DB_URL: jdbc:mysql://127.0.0.1:3306/schema_check?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-          PROBE_DB_USERNAME: root
-          PROBE_DB_PASSWORD: schema-check-${{ github.run_id }}
-
-      - name: "[temp] probe report"
-        if: always()
-        run: cat backend/shopping-mall-api/build/schema-probe/report.txt
-
-      - name: "[temp] schema facts and constraint reproduction"
-        if: always()
-        run: mysql -h 127.0.0.1 -P 3306 -uroot --default-character-set=utf8mb4 --table --force -vvv schema_check < .github/schema-probe/repro.sql 2>&1
-        env:
-          MYSQL_PWD: schema-check-${{ github.run_id }}
-
-      - name: "[temp] does validate notice dropped constraints"
-        if: always()
-        working-directory: backend/shopping-mall-api
-        run: |
-          mysql -h 127.0.0.1 -P 3306 -uroot -e "CREATE DATABASE drift_check"
-          SCHEMA_CHECK_DB_URL="${BASE/schema_check/drift_check}" ./gradlew test --rerun-tasks --tests '*MySqlSchemaValidationTest' -q
-          mysql -h 127.0.0.1 -P 3306 -uroot drift_check -e "ALTER TABLE users DROP INDEX uk_users_email; ALTER TABLE orders DROP FOREIGN KEY fk_orders_user; DROP INDEX idx_orders_status_created_at ON orders; ALTER TABLE users MODIFY email VARCHAR(20) NULL"
-          SCHEMA_CHECK_DB_URL="${BASE/schema_check/drift_check}" ./gradlew test --rerun-tasks --tests '*MySqlSchemaValidationTest' -q && echo "validate PASSED although unique, FK, index, NOT NULL and length were changed"
-          grep -o 'tests="1" skipped="0" failures="0" errors="0"' build/test-results/test/TEST-com.shopping_mall_api.repository.MySqlSchemaValidationTest.xml
-        env:
-          MYSQL_PWD: schema-check-${{ github.run_id }}
-          BASE: jdbc:mysql://127.0.0.1:3306/schema_check?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-          SCHEMA_CHECK_DB_USERNAME: root
-          SCHEMA_CHECK_DB_PASSWORD: schema-check-${{ github.run_id }}
