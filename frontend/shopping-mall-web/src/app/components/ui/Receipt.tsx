@@ -16,6 +16,7 @@ type ReceiptProps = {
     totalLabel?: string;
     totalPrice: number;
     headerAction?: ReactNode;
+    details?: ReactNode;
     footer?: ReactNode;
 };
 
@@ -27,6 +28,7 @@ export default function Receipt({
     totalLabel = "합계",
     totalPrice,
     headerAction,
+    details,
     footer,
 }: ReceiptProps) {
     return (
@@ -82,6 +84,8 @@ export default function Receipt({
                     <span className="ml-0.5 text-sm font-medium">원</span>
                 </span>
             </div>
+
+            {details && <div className="mt-4 border-t border-dashed border-line pt-4">{details}</div>}
 
             {footer && <div className="mt-5 border-t border-line pt-4">{footer}</div>}
         </section>

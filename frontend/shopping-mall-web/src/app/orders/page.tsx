@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SERVER_API_URL, reissuePagePath } from "@/lib/api";
+import type { ShippingInfo } from "@/lib/address";
 import EmptyState from "../components/ui/EmptyState";
 import PageShell from "../components/ui/PageShell";
 import Receipt from "../components/ui/Receipt";
@@ -26,6 +27,7 @@ type Order = {
     orderItemResponseDTOList: OrderItem[];
     totalOrderPrice: number;
     orderStatus: OrderStatus;
+    shippingInfo?: ShippingInfo | null;
 };
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
@@ -157,6 +159,24 @@ export default async function OrdersPage({
                             })}
                             totalLabel="총 결제 금액"
                             totalPrice={order.totalOrderPrice}
+                            details={
+                                order.shippingInfo ? (
+                                    <dl className="space-y-1 break-keep text-xs wrap-anywhere">
+                                        <div className="flex gap-3">
+                                            <dt className="w-14 shrink-0 text-ink-muted">받는 사람</dt>
+                                            <dd className="min-w-0 text-ink">{order.shippingInfo.recipientName}</dd>
+                                        </div>
+                                        <div className="flex gap-3">
+                                            <dt className="w-14 shrink-0 text-ink-muted">주소</dt>
+                                            <dd className="min-w-0 text-ink">
+                                                ({order.shippingInfo.zipCode}) {order.shippingInfo.address1} {order.shippingInfo.address2}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                ) : (
+                                    <p className="text-xs text-ink-muted">배송지 정보 없음</p>
+                                )
+                            }
                             headerAction={
                                 (order.orderStatus === "PENDING" || order.orderStatus === "PAID") && (
                                     <CancelOrderButton

@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
-import { logServerMessage } from "@/lib/messages";
+import { MESSAGES, logServerMessage } from "@/lib/messages";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
 import PageShell from "../components/ui/PageShell";
 import Receipt from "../components/ui/Receipt";
 import StatusBanner from "../components/ui/StatusBanner";
+import AddressSection from "./AddressSection";
+import { useAddressBook } from "./useAddressBook";
 
 const productApiUrl = `${CLIENT_API_URL}/products`;
 const orderApiUrl = `${CLIENT_API_URL}/orders`;
@@ -46,6 +48,7 @@ export default function OrderPage() {
         () => typeof window !== "undefined" && Boolean(window.TossPayments)
     );
     const [processing, setProcessing] = useState<boolean>(false);
+    const addressBook = useAddressBook();
 
     useEffect(() => {
         let cancelled = false;
@@ -125,6 +128,12 @@ export default function OrderPage() {
             return;
         }
 
+        const addressId = addressBook.selected?.addressId;
+        if (!addressId || addressBook.blockedReason) {
+            setActionError("배송지를 선택해 주세요.");
+            return;
+        }
+
         setProcessing(true);
         try {
             const orderItemCreateDTOList = checkoutItems.map((item) => ({
@@ -135,12 +144,23 @@ export default function OrderPage() {
             const response = await authFetch(orderApiUrl, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ orderItemCreateDTOList }),
+                body: JSON.stringify({ orderItemCreateDTOList, addressId, deliveryRequest: addressBook.deliveryRequest }),
             });
 
             if (response.status === 401) {
                 setActionError("로그인이 필요합니다. 로그인 후 다시 시도해 주세요.");
                 return;
+            }
+
+            // 404 는 상품·배송지 모두 가능해서, 목록을 다시 받아 고른 배송지가 사라졌는지로 가른다
+            if (response.status === 404) {
+                const latest = await addressBook.reload("none");
+                if (latest && !latest.some((address) => address.addressId === addressId)) {
+                    addressBook.setNotice(MESSAGES.addressNotFound);
+                    addressBook.setView({ type: "list" });
+                    document.getElementById("address-section")?.scrollIntoView({ block: "start" });
+                    return;
+                }
             }
 
             if (!response.ok) {
@@ -197,7 +217,9 @@ export default function OrderPage() {
                 />
             ) : (
                 <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-                    <div className="space-y-8">
+                    <div className="min-w-0 space-y-8">
+                        <AddressSection book={addressBook} />
+
                         <section>
                             <h2 className="mb-4 text-xs text-ink-muted">
                                 ORDER ITEMS ({receiptLines.length})
@@ -232,7 +254,7 @@ export default function OrderPage() {
                                 <button
                                     type="button"
                                     onClick={handlePayWithToss}
-                                    disabled={processing || !sdkReady}
+                                    disabled={processing || !sdkReady || Boolean(addressBook.blockedReason)}
                                     className="flex h-14 cursor-pointer flex-col items-center justify-center border border-ink bg-ink text-on-ink transition-colors hover:bg-ink/85 disabled:cursor-not-allowed disabled:opacity-45"
                                 >
                                     <span className="text-sm font-medium">
@@ -276,11 +298,13 @@ export default function OrderPage() {
                                     size="lg"
                                     fullWidth
                                     onClick={handlePayWithToss}
-                                    disabled={processing || !sdkReady}
+                                    disabled={processing || !sdkReady || Boolean(addressBook.blockedReason)}
                                 >
                                     {processing
                                         ? "결제 화면을 여는 중..."
-                                        : !sdkReady
+                                        : addressBook.blockedReason
+                                          ? addressBook.blockedReason
+                                          : !sdkReady
                                           ? "결제 화면을 준비하는 중..."
                                           : `${totalPrice.toLocaleString("ko-KR")}원 결제하기`}
                                 </Button>
