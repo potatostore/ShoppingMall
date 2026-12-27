@@ -354,6 +354,83 @@ public class OrderServiceTest {
         verify(productRepository).increaseStock(1L, 1L);
     }
 
+    private TossError alreadyProcessed(){
+        return new TossError("ALREADY_PROCESSED_PAYMENT", "이미 처리된 결제 입니다.");
+    }
+
+    @Test
+    void authTossPayment_retryAfterUncertainGetsAlreadyProcessedAndLookupDone_completesTest(){
+        Order existOrder = pendingOrder();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        Payment done = tossPayment("DONE");
+        when(done.paymentKey()).thenReturn("toss-test-payment-key");
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        // 첫 시도: 토스에서는 승인됐지만 응답도 조회 결과도 받지 못함 → 두 번째 시도: 이미 처리된 결제
+        when(tossClient.confirm(request))
+                .thenThrow(new ResourceAccessException("Read timed out"))
+                .thenReturn(alreadyProcessed());
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
+                .thenThrow(new ResourceAccessException("Connect timed out"))
+                .thenReturn(done);
+
+        assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+        OrderResponseDTO result = orderService.authTossPayment(request);
+
+        assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(existOrder.getPaymentKey()).isEqualTo("toss-test-payment-key");
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void authTossPayment_alreadyProcessedAndLookupFails_keepsPendingTest(){
+        Order existOrder = pendingOrder();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenReturn(alreadyProcessed());
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenThrow(new ResourceAccessException("Connect timed out"));
+
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void authTossPayment_alreadyProcessedAndLookupAborted_failsAndRestoresStockTest(){
+        Order existOrder = pendingOrder();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        Payment aborted = tossPayment("ABORTED");
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenReturn(alreadyProcessed());
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(aborted);
+
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_FAILED);
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.FAILED);
+        verify(productRepository).increaseStock(1L, 1L);
+    }
+
+    @Test
+    void authTossPayment_otherTossError_failsWithoutLookupTest(){
+        Order existOrder = pendingOrder();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenReturn(new TossError("REJECT_CARD_PAYMENT", "한도초과 혹은 잔액부족으로 결제에 실패했습니다."));
+
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_FAILED);
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.FAILED);
+        verify(productRepository).increaseStock(1L, 1L);
+        verify(tossClient, never()).getPaymentByOrderId(any());
+    }
+
     @Test
     void authTossPayment_alreadyPaidOrderTest(){
         Order existOrder = Order.builder()

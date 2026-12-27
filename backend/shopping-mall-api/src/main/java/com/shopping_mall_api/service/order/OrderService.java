@@ -186,6 +186,12 @@ public class OrderService {
 
         return switch(tossResponse){
             case Payment payment -> new PaymentOutcome.Approved(tossPaymentRequestDTO.paymentKey());
+            // 이미 처리된 결제: 앞선 승인이 토스에서는 성공했는데 응답을 못 받은 경우일 수 있음
+            // → 실패(재고 복구)로 단정하지 않고 결제 조회로 확정
+            case TossError tossError when "ALREADY_PROCESSED_PAYMENT".equals(tossError.code()) -> {
+                log.warn("Toss confirm says payment already processed, look up payment status (orderUid={})", orderUid);
+                yield lookupPaymentOutcome(orderUid);
+            }
             case TossError tossError -> new PaymentOutcome.Failed();
         };
     }
