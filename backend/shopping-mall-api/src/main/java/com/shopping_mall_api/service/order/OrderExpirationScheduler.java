@@ -23,6 +23,10 @@ public class OrderExpirationScheduler {
     @Value("${order.pending-expiration-minutes:30}")
     private long pendingExpirationMinutes;
 
+    // 토스 호출 최대 시간(연결 5초 + 응답 30초)보다 넉넉하게 기본 10분 → 정상 진행 중인 환불은 건드리지 않음
+    @Value("${order.cancel-recovery-minutes:10}")
+    private long cancelRecoveryMinutes;
+
     @Scheduled(fixedDelayString = "${order.pending-expiration.check-interval-ms:60000}",
                initialDelayString = "${order.pending-expiration.initial-delay-ms:60000}")
     public void expireStalePendingOrders(){
@@ -34,6 +38,21 @@ public class OrderExpirationScheduler {
                 orderService.expireIfStale(orderId);
             } catch (RuntimeException e) {
                 log.error("Failed to expire pending order (orderId={})", orderId, e);
+            }
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${order.cancel-recovery.check-interval-ms:60000}",
+               initialDelayString = "${order.cancel-recovery.initial-delay-ms:60000}")
+    public void recoverStaleCancelingOrders(){
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(cancelRecoveryMinutes);
+        List<Long> orderIds = orderService.findStaleCancelingOrderIds(threshold, BATCH_SIZE);
+
+        for(Long orderId : orderIds){
+            try {
+                orderService.recoverStaleCancel(orderId);
+            } catch (RuntimeException e) {
+                log.error("Failed to recover canceling order (orderId={})", orderId, e);
             }
         }
     }

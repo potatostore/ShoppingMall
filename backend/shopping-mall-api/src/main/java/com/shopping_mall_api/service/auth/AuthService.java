@@ -13,6 +13,7 @@ import com.shopping_mall_api.repository.redis.RefreshTokenRepository;
 import com.shopping_mall_api.repository.user.UserRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,12 @@ public class AuthService {
     private final AccessTokenBlacklistRepository accessTokenBlacklistRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+
+    @Value("${app.cookie.secure:true}")
+    private boolean cookieSecure = true;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite = "Lax";
 
     private String dummyEncodedPassword;
 
@@ -119,8 +126,8 @@ public class AuthService {
     private ResponseCookie tokenCookie(String name, String value, long expirationMs){
         return ResponseCookie.from(name, value)
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/")
                 .maxAge(Duration.ofMillis(expirationMs))
                 .build();
@@ -130,8 +137,8 @@ public class AuthService {
     private ResponseCookie expiredCookie(String name){
         return ResponseCookie.from(name, "")
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/")
                 .maxAge(Duration.ZERO)
                 .build();

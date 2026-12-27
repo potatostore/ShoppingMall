@@ -6,7 +6,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
       naming:
         physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
         implicit-strategy: org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy
@@ -21,7 +21,8 @@ spring:
       port: 6379
 
   flyway:
-    enabled: false
+    enabled: true
+    baseline-on-migrate: true
 
 server:
   servlet:
@@ -47,5 +48,12 @@ toss:
 
 jwt:
   secret-key: ${JWT_SECRET_KEY}
-  access-token-expiration-ms: 604800000 # TODO: CI/CD 전에 1800000(30분)으로 원복
+  access-token-expiration-ms: 604800000 # 로컬 개발 편의값 (prod 프로필에서는 1800000 = 30분)
   refresh-token-expiration-ms: 604800000 # 7일
+
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  cookie:
+    secure: ${APP_COOKIE_SECURE:true}
+    same-site: ${APP_COOKIE_SAME_SITE:Lax}

@@ -85,4 +85,33 @@ class OrderRepositoryTest {
 
         assertThat(orderIds).containsExactly(newest, middle, oldest);
     }
+
+    @Test
+    void findOrderIdsByStatusUpdatedBefore_usesUpdatedAtNotCreatedAt(){
+        User user = saveUser();
+        LocalDateTime now = LocalDateTime.now();
+
+        Long staleCanceling = saveCancelingOrder(user, now.minusMinutes(20));
+        // 며칠 전 주문이지만 환불은 방금 시작됨 → 복구 대상이 아님
+        saveCancelingOrder(user, now.minusMinutes(1));
+        saveOrder(user, OrderStatus.PAID, now.minusDays(3));
+        em.clear();
+
+        List<Long> ids = orderRepository.findOrderIdsByStatusUpdatedBefore(
+                OrderStatus.CANCELING, now.minusMinutes(10), PageRequest.of(0, 100));
+
+        assertThat(ids).containsExactly(staleCanceling);
+    }
+
+    private Long saveCancelingOrder(User user, LocalDateTime updatedAt){
+        Long orderId = saveOrder(user, OrderStatus.PAID, LocalDateTime.now().minusDays(3));
+        orderRepository.findById(orderId).orElseThrow().startCancel();
+        em.flush();
+
+        em.createNativeQuery("update orders set updated_at = ? where order_id = ?")
+                .setParameter(1, updatedAt)
+                .setParameter(2, orderId)
+                .executeUpdate();
+        return orderId;
+    }
 }

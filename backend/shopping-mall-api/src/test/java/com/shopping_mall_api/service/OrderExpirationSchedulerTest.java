@@ -48,4 +48,20 @@ class OrderExpirationSchedulerTest {
         verify(orderService).findStalePendingOrderIds(argThat(t -> !t.isBefore(before) && !t.isAfter(after)), eq(100));
         verify(orderService, never()).expireIfStale(any());
     }
+
+    @Test
+    void recoversEachCancelingOrder_andContinuesAfterFailure(){
+        ReflectionTestUtils.setField(scheduler, "cancelRecoveryMinutes", 10L);
+        when(orderService.findStaleCancelingOrderIds(any(LocalDateTime.class), anyInt())).thenReturn(List.of(1L, 2L, 3L));
+        doThrow(new RuntimeException("db error")).when(orderService).recoverStaleCancel(2L);
+
+        LocalDateTime before = LocalDateTime.now().minusMinutes(10);
+        scheduler.recoverStaleCancelingOrders();
+        LocalDateTime after = LocalDateTime.now().minusMinutes(10);
+
+        verify(orderService).findStaleCancelingOrderIds(argThat(t -> !t.isBefore(before) && !t.isAfter(after)), eq(100));
+        verify(orderService).recoverStaleCancel(1L);
+        verify(orderService).recoverStaleCancel(2L);
+        verify(orderService).recoverStaleCancel(3L);
+    }
 }
