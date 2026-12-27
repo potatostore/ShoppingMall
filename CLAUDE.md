@@ -22,7 +22,7 @@
 ### 구성
 - 사용자는 메인 세션에 백로그를 직접 준다. 일을 나누고 맡기는 것은 메인 세션만 한다. 채널 쪽 Claude 는 백로그·일정 관리만 한다.
 - 메인 세션: 모델은 Opus 5.6 (claude-opus-5-6). 저장소 원본 폴더에서 돌고, 항목을 역할 세션에 맡기고 결과를 모아 보고한다. 제품 코드는 고치지 않는다.
-- 역할 세션은 5개다. 모델은 전부 Sonnet 5.6 (claude-sonnet-5-6). 메인 세션이 헤드리스(claude -p)로 부르고, 역할마다 고정 세션 ID 로 이어 불러 맥락을 쌓는다. 역할을 나누는 목적은 맥락 손실을 줄이고 방향을 일정하게 유지하는 것이다.
+- 역할 세션은 5개다. 모델은 전부 Sonnet 5.6 (claude-sonnet-5-6), effort 는 high 로 한다. 메인 세션이 헤드리스(claude -p)로 부르고, 역할마다 고정 세션 ID 로 이어 불러 맥락을 쌓는다. 역할을 나누는 목적은 맥락 손실을 줄이고 방향을 일정하게 유지하는 것이다.
 
 | 역할 | 맡는 것 |
 |---|---|
@@ -47,20 +47,20 @@
 - 첫 호출은 새 UUID 를 만들어 --session-id 로, 그 뒤로는 --resume 으로 부른다. 반드시 그 역할의 worktree 폴더에서 실행한다.
 
 ```bash
-cd .claude/worktrees/<역할> && claude -p --model claude-sonnet-5-6 \
+cd .claude/worktrees/<역할> && claude -p --model claude-sonnet-5-6 --effort high \
   --session-id <UUID> --name shoppingmall-<역할> \
   --permission-mode acceptEdits \
   --add-dir "$HOME/AgentContext/projects/ShoppingMall" "$HOME/Obsidian/Project/ShoppingMall" \
   --output-format json <<'EOF'
 <항목 번호 / 무엇을 / 끝 조건 / 성격 / 참고할 파일>
 EOF
-# 두 번째부터: --session-id <UUID> --name ... 대신 --resume <UUID>
+# 두 번째부터: --session-id <UUID> --name ... 대신 --resume <UUID> (--model, --effort 는 그대로 적는다)
 ```
 
 - 백그라운드로 실행하고, 한 번에 한 항목만 보낸다. 같은 세션 ID 를 동시에 두 번 부르지 않는다.
 - --dangerously-skip-permissions 와 bypassPermissions 는 쓰지 않는다. 허용 목록에 없는 명령은 자동으로 거부된다. 필요한 명령이 거부되면 우회하지 말고 사용자에게 알린다.
 - 결과 확인: JSON 의 is_error, result, permission_denials 를 본다. PR 링크와 검증 결과는 gh pr view, gh pr checks 로 직접 확인하고 보고한다.
-- 사용자가 직접 물어볼 때: 연구실 PC 터미널에서 그 worktree 폴더로 가 claude --resume <UUID>. 그 세션이 항목을 처리 중일 때는 열지 않는다. 헤드리스 세션은 remote-control 화면에 나오지 않는다.
+- 사용자가 직접 물어볼 때: 연구실 PC 터미널에서 그 worktree 폴더로 가 claude --model claude-sonnet-5-6 --effort high --resume <UUID>. 그 세션이 항목을 처리 중일 때는 열지 않는다. 헤드리스 세션은 remote-control 화면에 나오지 않는다.
 
 ### worktree (세션마다 자기 작업 폴더)
 - 위치·이름: 저장소 루트의 .claude/worktrees/<역할> (예: .claude/worktrees/backend). 이 폴더는 .gitignore 에 들어 있다.
