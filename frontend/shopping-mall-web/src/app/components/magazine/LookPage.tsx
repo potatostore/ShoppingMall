@@ -1,123 +1,128 @@
 'use client';
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
-import { MODEL_SPAN, type Look } from "./content";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ISSUE, MODEL_SPAN, type Look } from "./content";
 import Photo from "./Photo";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 type MemoBox = { top: number; left: number; width: number };
 type Wire = { x1: number; y1: number; x2: number; y2: number };
-type Layout = { memos: Record<string, MemoBox>; wires: Record<string, Wire> };
+// band: 세로 화면처럼 모델 옆 여백이 모자랄 때 메모를 모으는 아래쪽 띠의 시작 높이
+type Layout = { memos: Record<string, MemoBox>; wires: Record<string, Wire>; band: number | null };
 
-const EDGE = 14; // 쪽 가장자리와 메모 사이
-const GAP = 10; // 메모와 모델 사이
-const STACK = 8; // 같은 쪽 메모끼리의 간격
-const TOP_RIGHT = 52; // 오른쪽 위 메뉴 버튼을 피하는 높이
-const TOP_LEFT = 16;
-const BOTTOM = 16;
-const NAME_LINE = 18; // 메모 첫 줄 높이. 실금은 이 줄의 가운데에서 나간다
-const MIN_WIDTH = 64;
+const MIN_SIDE_WIDTH = 72;
+const MAX_MEMO_WIDTH = 148;
+const EDGE = 18;
+const GAP = 10;
+const STACK = 16;
+const TOP = 60;
+const BOTTOM = 64;
+const NAME_LINE = 18;
 
-// 책장을 넘기는 중에는 화면 좌표가 회전하므로, 회전의 영향을 받지 않는 offset 값으로 위치를 잰다
-function offsetWithin(el: HTMLElement, root: HTMLElement) {
-    let x = 0;
-    let y = 0;
-    let current: HTMLElement | null = el;
-    while (current && current !== root) {
-        x += current.offsetLeft;
-        y += current.offsetTop;
-        current = current.offsetParent as HTMLElement | null;
-    }
-    return { x, y };
-}
-
-// 모델 사진 한 쪽. 옷마다 제품명과 가격 메모를 모델 옆 배경에 두고, 가는 실금으로 옷의 점과 잇는다
-export default function LookPage({ look }: { look: Look }) {
-    const rootRef = useRef<HTMLDivElement>(null);
-    const [layout, setLayout] = useState<Layout | null>(null);
+export default function LookPage({
+    look,
+    isLast = false,
+    staticMode = false,
+    paused = false,
+}: {
+    look: Look;
+    isLast?: boolean;
+    // 책장 넘김 도중 레이어: 실금/메모 측정 및 렌더를 생략해 리플로우 0회 & 회전 중 글자 겹침 방지
+    staticMode?: boolean;
+    // 현재 넘김 애니메이션 진행 중일 때 true -> 안착 후 부드럽게 실금/메모 표시
+    paused?: boolean;
+}) {
     const [activeId, setActiveId] = useState<string | null>(null);
+    const [layout, setLayout] = useState<Layout | null>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const dark = look.theme === "dark";
+    const hideOverlays = staticMode || paused;
 
-    const hoverProps = (id: string) => ({
-        onMouseEnter: () => setActiveId(id),
-        onMouseLeave: () => setActiveId(null),
-        onFocus: () => setActiveId(id),
-        onBlur: () => setActiveId(null),
-    });
+    const hoverProps = (id: string) =>
+        hideOverlays
+            ? {}
+            : {
+                  onMouseEnter: () => setActiveId(id),
+                  onMouseLeave: () => setActiveId(null),
+                  onFocus: () => setActiveId(id),
+                  onBlur: () => setActiveId(null),
+              };
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
+        if (hideOverlays) return;
+
         const root = rootRef.current;
         if (!root) return;
 
         const measure = () => {
-            const region = root.querySelector<HTMLElement>("[data-region]");
-            if (!region) return;
+            const page = root.getBoundingClientRect();
+            const region = root.querySelector<HTMLElement>("[data-region]")?.getBoundingClientRect();
+            if (!page.width || !page.height || !region?.width) return;
 
-            const pageWidth = root.offsetWidth;
-            const pageHeight = root.offsetHeight;
-            const regionX = offsetWithin(region, root).x;
             const span = look.span ?? MODEL_SPAN;
-            const modelLeft = regionX + region.offsetWidth * span.left;
-            const modelRight = regionX + region.offsetWidth * span.right;
-
-            // 모델 옆 배경의 폭. 이 폭이 너무 좁으면 메모를 옷 옆이 아니라 옷 아래 배경에 둔다
-            const room = {
-                left: modelLeft - EDGE - GAP,
-                right: pageWidth - modelRight - EDGE - GAP,
-            };
+            const modelLeft = region.left - page.left + region.width * span.left;
+            const modelRight = region.left - page.left + region.width * span.right;
+            const leftSpace = modelLeft - EDGE - GAP;
+            const rightSpace = page.width - modelRight - EDGE - GAP;
+            const below = Math.min(leftSpace, rightSpace) < MIN_SIDE_WIDTH;
 
             const memos: Record<string, MemoBox> = {};
             const wires: Record<string, Wire> = {};
+            const groups: Record<
+                "left" | "right",
+                { id: string; dotX: number; dotY: number; height: number; left: number; width: number }[]
+            > = { left: [], right: [] };
 
+            for (const item of look.items) {
+                const dot = root.querySelector<HTMLElement>(`[data-dot="${item.id}"]`);
+                const memo = root.querySelector<HTMLElement>(`[data-memo="${item.id}"]`);
+                if (!dot || !memo) continue;
+
+                const dotRect = dot.getBoundingClientRect();
+                const dotX = dotRect.left + dotRect.width / 2 - page.left;
+                const dotY = dotRect.top + dotRect.height / 2 - page.top;
+
+                let width: number;
+                let left: number;
+                if (below) {
+                    width = Math.min(MAX_MEMO_WIDTH, (page.width - EDGE * 2 - GAP) / 2);
+                    left = item.side === "left" ? EDGE : page.width - EDGE - width;
+                } else if (item.side === "left") {
+                    width = Math.min(MAX_MEMO_WIDTH, leftSpace);
+                    left = Math.max(EDGE, modelLeft - GAP - width);
+                } else {
+                    width = Math.min(MAX_MEMO_WIDTH, rightSpace);
+                    left = Math.min(page.width - EDGE - width, modelRight + GAP);
+                }
+
+                memo.style.width = `${width}px`;
+                const height = memo.offsetHeight;
+                groups[item.side].push({ id: item.id, dotX, dotY, height, left, width });
+            }
+
+            const pageHeight = page.height;
+            let band: number | null = null;
             for (const side of ["left", "right"] as const) {
-                const below = room[side] < MIN_WIDTH;
-                const entries = look.items
-                    .filter((item) => item.side === side)
-                    .map((item) => {
-                        const dot = root.querySelector<HTMLElement>(`[data-dot="${item.id}"]`);
-                        const memo = root.querySelector<HTMLElement>(`[data-memo="${item.id}"]`);
-                        if (!dot || !memo) return null;
+                const entries = groups[side].sort((a, b) => a.dotY - b.dotY);
+                if (entries.length === 0) continue;
 
-                        // 높이는 메모 폭에 따라 달라지므로 폭을 먼저 맞춘 뒤 잰다
-                        memo.style.width = "max-content";
-                        // offsetWidth는 소수점을 버리므로 한 줄에 들어가도록 여유를 둔다
-                        const width = below ? Math.min(memo.offsetWidth + 2, pageWidth - EDGE * 2) : room[side];
-                        memo.style.width = `${width}px`;
+                // 여백이 모자라면 메모를 모델 몸 위가 아니라 화면 아래쪽 띠에 아래부터 쌓는다 (규칙집 6장 6번)
+                const stackHeight =
+                    entries.reduce((sum, entry) => sum + entry.height, 0) + STACK * (entries.length - 1);
+                const minTop = below ? Math.max(TOP, pageHeight - BOTTOM - stackHeight) : TOP;
+                const tops = entries.map((entry) => Math.max(minTop, entry.dotY - NAME_LINE / 2));
 
-                        const at = offsetWithin(dot, root);
-                        const dotX = at.x + dot.offsetWidth / 2;
-                        const dotY = at.y + dot.offsetHeight / 2;
-                        const left = below
-                            ? side === "left"
-                                ? Math.max(EDGE, dotX + GAP - width)
-                                : Math.min(pageWidth - EDGE - width, dotX - GAP)
-                            : side === "left"
-                              ? EDGE
-                              : pageWidth - EDGE - width;
-
-                        return {
-                            id: item.id,
-                            dotX,
-                            dotY,
-                            left,
-                            width,
-                            height: memo.offsetHeight,
-                            wanted: below ? dotY + GAP * 2 : dotY - NAME_LINE / 2,
-                        };
-                    })
-                    .filter((entry) => entry !== null)
-                    .sort((a, b) => a.wanted - b.wanted);
-
-                // 메모 첫 줄을 옷의 높이에 맞추고, 겹치면 아래로 민다. 바닥을 넘으면 위로 되민다
-                const minTop = side === "right" ? TOP_RIGHT : TOP_LEFT;
-                const tops: number[] = [];
-                entries.forEach((entry, index) => {
-                    const floor = index === 0 ? minTop : tops[index - 1] + entries[index - 1].height + STACK;
-                    tops.push(Math.max(entry.wanted, floor));
-                });
+                for (let index = 1; index < entries.length; index++) {
+                    tops[index] = Math.max(tops[index], tops[index - 1] + entries[index - 1].height + STACK);
+                }
                 for (let index = entries.length - 1; index >= 0; index--) {
                     const ceiling = index === entries.length - 1 ? pageHeight - BOTTOM : tops[index + 1] - STACK;
                     tops[index] = Math.max(minTop, Math.min(tops[index], ceiling - entries[index].height));
                 }
+
+                if (below) band = Math.min(band ?? tops[0], tops[0]);
 
                 entries.forEach((entry, index) => {
                     const { left, width, dotX, dotY } = entry;
@@ -125,94 +130,161 @@ export default function LookPage({ look }: { look: Look }) {
                     memos[entry.id] = { top, left, width };
 
                     if (below) {
-                        // 메모 위 가장자리에서 옷의 점으로 올라간다
                         const x1 = Math.min(Math.max(dotX, left + 4), left + width - 4);
                         wires[entry.id] = { x1, y1: top - 3, x2: dotX, y2: dotY };
                     } else {
-                        // 왼쪽 메모는 오른쪽 정렬이라 글줄 끝이 모델 쪽에 붙는다
                         const x1 = side === "left" ? left + width + 4 : left - 4;
                         wires[entry.id] = { x1, y1: top + NAME_LINE / 2, x2: dotX, y2: dotY };
                     }
                 });
             }
 
-            setLayout({ memos, wires });
+            setLayout({ memos, wires, band });
         };
 
         measure();
+
         const observer = new ResizeObserver(measure);
         observer.observe(root);
         document.fonts?.ready.then(measure);
         return () => observer.disconnect();
-    }, [look]);
+    }, [look, hideOverlays]);
 
     return (
-        <div ref={rootRef} className="relative h-full w-full overflow-hidden">
-            <Photo src={look.image} alt={look.alt}>
-                {look.items.map((item) => (
-                    <Link
-                        key={item.id}
-                        href={`/products/${item.productId}`}
-                        data-dot={item.id}
-                        aria-label={`${item.name} 상세 보기`}
-                        {...hoverProps(item.id)}
-                        style={{ left: `${item.x}%`, top: `${item.y}%` }}
-                        className="absolute z-10 -ml-3 -mt-3 flex h-6 w-6 items-center justify-center"
-                    >
-                        <span
-                            className={`h-[5px] w-[5px] rounded-full bg-ink ring-1 ring-paper/70 transition-transform ${
-                                activeId === item.id ? "scale-150" : ""
-                            }`}
-                        />
-                    </Link>
-                ))}
+        <div
+            ref={rootRef}
+            className={`relative h-full w-full overflow-hidden ${dark ? "bg-ink text-on-ink" : "bg-surface text-ink"}`}
+        >
+            <header
+                className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 whitespace-nowrap px-6 py-4 text-[11px] ${
+                    dark ? "text-on-ink/75" : "text-ink-muted"
+                }`}
+            >
+                <span>
+                    {ISSUE.masthead} · 화보 <span className="tabular-nums">{look.number}</span>
+                </span>
+                <span className="hidden pr-44 book:inline">{look.kicker}</span>
+            </header>
+
+            <Photo src={look.image} alt={look.alt} dark={dark}>
+                {!hideOverlays &&
+                    look.items.map((item) => (
+                        <Link
+                            key={item.id}
+                            href={`/products/${item.productId}`}
+                            data-dot={item.id}
+                            aria-label={`${item.name} 상세 보기`}
+                            {...hoverProps(item.id)}
+                            style={{ left: `${item.x}%`, top: `${item.y}%` }}
+                            className="absolute z-10 -ml-[22px] -mt-[22px] flex h-11 w-11 items-center justify-center transition-opacity duration-200"
+                        >
+                            {/* 보이는 점은 작게, 누르는 영역은 44px (규칙집 7장 1번) */}
+                            <span
+                                className={`h-[5px] w-[5px] rounded-full transition-transform ${
+                                    dark ? "bg-on-ink ring-1 ring-ink/70" : "bg-ink ring-1 ring-on-ink/85"
+                                } ${activeId === item.id ? "scale-150" : ""}`}
+                            />
+                        </Link>
+                    ))}
             </Photo>
 
-            {layout && (
-                <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] h-full w-full">
+            {!hideOverlays && layout?.band != null && (
+                <div
+                    aria-hidden="true"
+                    style={{ top: layout.band - 14 }}
+                    className={`pointer-events-none absolute inset-x-0 bottom-0 z-[4] border-t ${
+                        dark ? "border-on-ink/20 bg-ink/80" : "border-line bg-background/90"
+                    }`}
+                />
+            )}
+
+            {!hideOverlays && layout && (
+                <svg
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-[5] h-full w-full transition-opacity duration-200"
+                >
                     {look.items.map((item) => {
                         const wire = layout.wires[item.id];
                         if (!wire) return null;
                         const active = activeId === item.id;
                         return (
-                            <g key={item.id} fill="none" opacity={active ? 1 : 0.55}>
-                                {/* 어두운 옷 위에서도 실금이 보이도록 아주 옅은 밝은 테두리를 깐다 */}
-                                <line {...wire} stroke="#f6f3ec" strokeOpacity={0.35} strokeWidth={1.5} />
-                                <line {...wire} stroke="#1d1b18" strokeWidth={active ? 0.9 : 0.6} />
+                            <g key={item.id} fill="none" opacity={active ? 1 : 0.65}>
+                                <line
+                                    {...wire}
+                                    stroke={dark ? "var(--ink)" : "var(--bg)"}
+                                    strokeOpacity={0.55}
+                                    strokeWidth={1.6}
+                                />
+                                <line
+                                    {...wire}
+                                    stroke={dark ? "var(--bg)" : "var(--ink)"}
+                                    strokeWidth={active ? 1 : 0.65}
+                                />
                             </g>
                         );
                     })}
                 </svg>
             )}
 
-            {look.items.map((item) => {
-                const box = layout?.memos[item.id];
-                return (
+            {!hideOverlays &&
+                look.items.map((item) => {
+                    const box = layout?.memos[item.id];
+                    const active = activeId === item.id;
+                    return (
+                        <Link
+                            key={item.id}
+                            href={`/products/${item.productId}`}
+                            data-memo={item.id}
+                            {...hoverProps(item.id)}
+                            style={box ? { top: box.top, left: box.left, width: box.width } : undefined}
+                            className={`absolute z-10 block transition-opacity duration-200 ${
+                                dark ? "text-on-ink" : "text-ink"
+                            } ${item.side === "left" ? "text-right" : "text-left"} ${
+                                box ? "opacity-100" : "invisible opacity-0"
+                            }`}
+                        >
+                            <span className="inline-block max-w-full">
+                                <span
+                                    className={`block text-xs font-semibold leading-[18px] tracking-tight sm:text-[13px] ${
+                                        active ? "underline decoration-1 underline-offset-[3px]" : ""
+                                    }`}
+                                >
+                                    {item.name}
+                                </span>
+                                <span
+                                    className={`block text-xs leading-4 tabular-nums ${
+                                        dark ? "text-on-ink/80" : "text-ink-secondary"
+                                    }`}
+                                >
+                                    {item.price.toLocaleString("ko-KR")}원
+                                </span>
+                            </span>
+                        </Link>
+                    );
+                })}
+
+            <footer
+                className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between px-6 py-2 text-[11px] ${
+                    dark ? "text-on-ink/75" : "text-ink-muted"
+                }`}
+            >
+                <span className="flex min-h-11 items-center gap-3">
+                    <span className={`tabular-nums ${dark ? "text-on-ink" : "text-ink"}`}>{look.folio}</span>
+                    <span className="hidden font-display text-xs sm:inline">{look.title}</span>
+                </span>
+                {isLast ? (
                     <Link
-                        key={item.id}
-                        href={`/products/${item.productId}`}
-                        data-memo={item.id}
-                        {...hoverProps(item.id)}
-                        style={box ? { top: box.top, left: box.left, width: box.width } : undefined}
-                        className={`absolute z-10 block text-ink ${item.side === "left" ? "text-right" : "text-left"} ${
-                            box ? "" : "invisible"
+                        href="/products"
+                        className={`pointer-events-auto inline-flex min-h-11 items-center text-xs underline underline-offset-4 transition-opacity hover:opacity-65 ${
+                            dark ? "text-on-ink" : "text-ink"
                         }`}
                     >
-                        <span className="inline-block max-w-full">
-                            <span
-                                className={`block font-batang text-xs font-bold leading-[18px] sm:text-[13px] ${
-                                    activeId === item.id ? "underline decoration-1 underline-offset-[3px]" : ""
-                                }`}
-                            >
-                                {item.name}
-                            </span>
-                            <span className="block font-label text-[11px] leading-4 text-ink-soft">
-                                {item.price.toLocaleString("ko-KR")}원
-                            </span>
-                        </span>
+                        전체 상품 보기 →
                     </Link>
-                );
-            })}
+                ) : (
+                    <span>{ISSUE.issueNo}</span>
+                )}
+            </footer>
         </div>
     );
 }

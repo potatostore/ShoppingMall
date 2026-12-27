@@ -33,12 +33,12 @@ function RefreshContent() {
         };
     }, [next, router]);
 
-    return <div className="mx-auto max-w-xl p-6 text-sm text-zinc-500">로그인 상태를 확인하는 중...</div>;
+    return <div className="mx-auto max-w-xl p-6 text-sm text-ink-secondary">로그인 상태를 확인하는 중...</div>;
 }
 
 export default function RefreshPage() {
     return (
-        <Suspense fallback={<div className="mx-auto max-w-xl p-6 text-sm text-zinc-500">로그인 상태를 확인하는 중...</div>}>
+        <Suspense fallback={<div className="mx-auto max-w-xl p-6 text-sm text-ink-secondary">로그인 상태를 확인하는 중...</div>}>
             <RefreshContent />
         </Suspense>
     );
