@@ -4,3 +4,5 @@ export const SITE = {
     name: "옷장편집부",
     description: "흑백 화보로 옷을 읽고 고르는 잡지형 쇼핑몰",
 } as const;
+
+export const CI_TYPE_ERROR_PROBE: number = "this is not a number";
