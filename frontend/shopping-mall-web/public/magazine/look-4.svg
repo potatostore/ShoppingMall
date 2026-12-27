@@ -1,1 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-400 0 1600 1000"><rect x="-400" width="1600" height="1000" fill="#e2dfd9"/><g transform="translate(49.6 72) scale(.876)"><ellipse cx="400" cy="945" rx="170" ry="16" fill="#000" opacity=".12"/><ellipse cx="268" cy="560" rx="17" ry="24" fill="#b9b4ae"/><ellipse cx="532" cy="560" rx="17" ry="24" fill="#b9b4ae"/><path d="M344 480h112l28 410h-66l-18-300-18 300h-66z" fill="#2f2e2c"/><path d="M340 880h60v42c0 12-8 18-20 18h-52c-6-18 4-34 12-60zM400 880h60c8 26 18 42 12 60h-52c-12 0-20-6-20-18z" fill="#17120e"/><path d="M340 205h120l14 300H326z" fill="#f1efe9"/><path d="M336 240h128M334 272h132M333 304h134M332 336h136M331 368h138" stroke="#3c3a37" stroke-width="7"/><path d="M372 205h56v36q-28 18-56 0z" fill="#c6c3bd"/><ellipse cx="400" cy="118" rx="44" ry="56" fill="#b9b4ae"/><path d="M354 118c-6-60 28-86 50-86 34 0 56 30 48 84-6-28-20-44-46-46-26 2-46 18-52 48z" fill="#1f1f1f"/><rect x="382" y="160" width="36" height="52" fill="#b9b4ae"/><path d="M352 212l-62 22-30 310 36 8 26-220-14 410h70l14-330-30-150zM448 212l62 22 30 310-36 8-26-220 14 410h-70l-14-330 30-150z" fill="#a89f8e"/><path d="M352 212l30 90-22 36-34-90zM448 212l-30 90 22 36 34-90z" fill="#8f8675"/><path d="M314 452h74l-1 24h-75zM412 452h74l2 24h-75z" fill="#7d7464"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-400 0 1600 1000">
+  <defs>
+    <radialGradient id="studio4" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ededed"/>
+    </radialGradient>
+    <linearGradient id="trenchGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#b8b8b8"/>
+      <stop offset="60%" stop-color="#9e9e9e"/>
+      <stop offset="100%" stop-color="#858585"/>
+    </linearGradient>
+    <linearGradient id="floor4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e2e2e2" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#d6d6d6" stop-opacity="0.8"/>
+    </linearGradient>
+  </defs>
+  <rect x="-400" width="1600" height="1000" fill="url(#studio4)"/>
+  <rect x="-400" y="840" width="1600" height="160" fill="url(#floor4)"/>
+  <ellipse cx="400" cy="918" rx="145" ry="12" fill="#000" opacity="0.13"/>
+  <g transform="translate(0, 10)">
+    <!-- 두상 & 목 -->
+    <path d="M386 154 C386 176 384 190 380 202 L420 202 C416 190 414 176 414 154 Z" fill="#d9d9d9"/>
+    <ellipse cx="400" cy="118" rx="34" ry="44" fill="#e2e2e2"/>
+    <path d="M366 116 C362 72 384 56 404 58 C428 60 442 82 435 120 C430 98 418 84 400 84 C382 84 371 98 366 116 Z" fill="#121212"/>
+
+    <!-- 블랙 와이드 치노 팬츠 -->
+    <path d="M342 468 L458 468 L484 872 L420 872 L400 584 L380 872 L316 872 Z" fill="#161616"/>
+    <path d="M368 476 L354 868 M432 476 L446 868" stroke="#303030" stroke-width="1.5"/>
+
+    <!-- 스퀘어 토 더비 슈즈 -->
+    <path d="M326 868 L382 868 L386 906 C386 914 378 918 366 918 L314 918 C312 904 320 890 326 868 Z" fill="#0a0a0a"/>
+    <path d="M418 868 L474 868 C480 890 488 904 486 918 L434 918 C422 918 414 914 414 906 Z" fill="#0a0a0a"/>
+
+    <!-- 스트라이프 티셔츠 -->
+    <path d="M348 202 L452 202 L458 474 L342 474 Z" fill="#ffffff"/>
+    <g stroke="#141414" stroke-width="5.5">
+      <line x1="347" y1="242" x2="453" y2="242"/>
+      <line x1="346" y1="274" x2="454" y2="274"/>
+      <line x1="345" y1="306" x2="455" y2="306"/>
+      <line x1="344" y1="338" x2="456" y2="338"/>
+      <line x1="343" y1="370" x2="457" y2="370"/>
+      <line x1="342" y1="402" x2="458" y2="402"/>
+      <line x1="342" y1="434" x2="458" y2="434"/>
+    </g>
+
+    <!-- 손 -->
+    <path d="M294 548 C290 564 296 582 306 584 C314 585 318 572 318 552 Z" fill="#dcdcdc"/>
+    <path d="M506 548 C510 564 504 582 494 584 C486 585 482 572 482 552 Z" fill="#dcdcdc"/>
+
+    <!-- 실버 그레이 더블 트렌치코트 -->
+    <path d="M364 196 L306 214 L282 552 L320 558 L338 352 L314 786 L382 786 L392 435 L368 290 Z" fill="url(#trenchGrad)"/>
+    <path d="M436 196 L494 214 L518 552 L480 558 L462 352 L486 786 L418 786 L408 435 L432 290 Z" fill="url(#trenchGrad)"/>
+    <!-- 와이드 라펠 & 스톰 플랩 & 벨트 -->
+    <path d="M364 196 L392 302 L362 342 L338 242 Z" fill="#828282"/>
+    <path d="M436 196 L408 302 L438 342 L462 242 Z" fill="#828282"/>
+    <rect x="318" y="454" width="70" height="20" fill="#6e6e6e"/>
+    <rect x="412" y="454" width="70" height="20" fill="#6e6e6e"/>
+    <circle cx="364" cy="368" r="4" fill="#404040"/>
+    <circle cx="364" cy="414" r="4" fill="#404040"/>
+    <circle cx="436" cy="368" r="4" fill="#404040"/>
+    <circle cx="436" cy="414" r="4" fill="#404040"/>
+  </g>
+</svg>

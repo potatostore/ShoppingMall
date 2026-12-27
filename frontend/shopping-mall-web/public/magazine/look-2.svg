@@ -1,1 +1,67 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-400 0 1600 1000"><rect x="-400" width="1600" height="1000" fill="#dcdad6"/><g transform="translate(49.6 72) scale(.876)"><ellipse cx="400" cy="945" rx="170" ry="16" fill="#000" opacity=".12"/><ellipse cx="268" cy="500" rx="17" ry="24" fill="#b9b4ae"/><ellipse cx="532" cy="500" rx="17" ry="24" fill="#b9b4ae"/><rect x="352" y="740" width="38" height="150" fill="#b9b4ae"/><rect x="410" y="740" width="38" height="150" fill="#b9b4ae"/><path d="M342 888h50v34c0 10-6 16-16 16h-44c-4-14 4-30 10-50zM408 888h50c6 20 14 36 10 50h-44c-10 0-16-6-16-16z" fill="#161616"/><path d="M356 460h88l66 310H290z" fill="#6c6964"/><path d="M372 470L300 760" stroke="#55524e" stroke-width="3"/><path d="M386 470L350 760" stroke="#55524e" stroke-width="3"/><path d="M400 470L400 760" stroke="#55524e" stroke-width="3"/><path d="M414 470L450 760" stroke="#55524e" stroke-width="3"/><path d="M428 470L500 760" stroke="#55524e" stroke-width="3"/><rect x="350" y="450" width="100" height="20" fill="#1c1c1c"/><ellipse cx="400" cy="118" rx="44" ry="56" fill="#b9b4ae"/><path d="M354 118c-6-60 28-86 50-86 34 0 56 30 48 84-6-28-20-44-46-46-26 2-46 18-52 48z" fill="#1f1f1f"/><rect x="382" y="160" width="36" height="52" fill="#b9b4ae"/><path d="M348 212l-58 24-34 250 32 8 34-170 18 130h120l18-130 34 170 32-8-34-250-58-24-30 34h-44z" fill="#f6f5f2"/><path d="M370 208l30 44 30-44 12 10-26 46h-32l-26-46z" fill="#e2e0db"/><path d="M398 252h4v200h-4z" fill="#cfcdc8"/><path d="M462 214L560 520" stroke="#262626" stroke-width="6"/><rect x="520" y="500" width="110" height="96" rx="6" fill="#262626"/><rect x="520" y="500" width="110" height="34" rx="6" fill="#3b3b3b"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-400 0 1600 1000">
+  <defs>
+    <radialGradient id="studio2" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#fafafa"/>
+      <stop offset="100%" stop-color="#e9e9e9"/>
+    </radialGradient>
+    <linearGradient id="skirtGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2b2b2b"/>
+      <stop offset="50%" stop-color="#3c3c3c"/>
+      <stop offset="100%" stop-color="#222222"/>
+    </linearGradient>
+    <linearGradient id="floor2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dfdfdf" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#d4d4d4" stop-opacity="0.8"/>
+    </linearGradient>
+  </defs>
+  <rect x="-400" width="1600" height="1000" fill="url(#studio2)"/>
+  <rect x="-400" y="840" width="1600" height="160" fill="url(#floor2)"/>
+  <ellipse cx="400" cy="918" rx="130" ry="11" fill="#000" opacity="0.12"/>
+  <g transform="translate(0, 10)">
+    <!-- 두상 & 목 -->
+    <path d="M388 154 C388 176 386 190 382 204 L418 204 C414 190 412 176 412 154 Z" fill="#dcdcdc"/>
+    <ellipse cx="400" cy="118" rx="32" ry="43" fill="#e5e5e5"/>
+    <path d="M366 122 C360 74 382 54 402 56 C428 58 442 82 436 126 C434 148 430 174 422 182 C422 146 424 102 400 84 C376 102 378 146 378 182 C370 174 368 148 366 122 Z" fill="#111111"/>
+
+    <!-- 다리 -->
+    <path d="M368 742 L392 742 L388 874 L366 874 Z M408 742 L432 742 L434 874 L412 874 Z" fill="#dcdcdc"/>
+
+    <!-- 페니 로퍼 -->
+    <path d="M362 870 L392 870 L394 904 C394 912 388 916 378 916 L342 916 C340 904 352 892 362 870 Z" fill="#0a0a0a"/>
+    <path d="M408 870 L438 870 C448 892 460 904 458 916 L422 916 C412 916 406 912 406 904 Z" fill="#0a0a0a"/>
+    <rect x="358" y="886" width="26" height="5" fill="#2e2e2e"/>
+    <rect x="416" y="886" width="26" height="5" fill="#2e2e2e"/>
+
+    <!-- 플리츠 롱 스커트 -->
+    <path d="M356 446 L444 446 L504 752 L296 752 Z" fill="url(#skirtGrad)"/>
+    <g stroke="#1b1b1b" stroke-width="1.8" opacity="0.85">
+      <line x1="366" y1="452" x2="316" y2="750"/>
+      <line x1="378" y1="452" x2="344" y2="750"/>
+      <line x1="390" y1="452" x2="372" y2="750"/>
+      <line x1="400" y1="452" x2="400" y2="750"/>
+      <line x1="410" y1="452" x2="428" y2="750"/>
+      <line x1="422" y1="452" x2="456" y2="750"/>
+      <line x1="434" y1="452" x2="484" y2="750"/>
+    </g>
+    <rect x="352" y="438" width="96" height="16" fill="#0a0a0a"/>
+
+    <!-- 팔 & 손 -->
+    <path d="M286 488 C284 502 290 518 300 518 C308 518 312 504 312 488 Z" fill="#dcdcdc"/>
+    <path d="M514 488 C516 502 510 518 500 518 C492 518 488 504 488 488 Z" fill="#dcdcdc"/>
+
+    <!-- 코튼 오버 셔츠 (순백 + 정교한 칼라 & 플라켓) -->
+    <path d="M364 198 L308 220 L278 492 L316 496 L342 326 L352 442 L448 442 L458 326 L484 496 L522 492 L492 220 L436 198 L400 236 Z" fill="#ffffff" stroke="#d4d4d4" stroke-width="1.4"/>
+    <path d="M372 198 L400 242 L428 198 L442 212 L416 254 L384 254 L358 212 Z" fill="#f3f3f3" stroke="#d4d4d4" stroke-width="1"/>
+    <line x1="400" y1="242" x2="400" y2="438" stroke="#d4d4d4" stroke-width="2"/>
+    <circle cx="400" cy="276" r="2.2" fill="#a3a3a3"/>
+    <circle cx="400" cy="316" r="2.2" fill="#a3a3a3"/>
+    <circle cx="400" cy="356" r="2.2" fill="#a3a3a3"/>
+    <circle cx="400" cy="396" r="2.2" fill="#a3a3a3"/>
+
+    <!-- 미니 숄더백 -->
+    <path d="M454 208 L544 504" stroke="#0a0a0a" stroke-width="4.5"/>
+    <rect x="498" y="498" width="96" height="82" fill="#0a0a0a"/>
+    <rect x="498" y="498" width="96" height="28" fill="#1f1f1f"/>
+    <rect x="540" y="520" width="12" height="8" fill="#d4d4d4"/>
+  </g>
+</svg>
