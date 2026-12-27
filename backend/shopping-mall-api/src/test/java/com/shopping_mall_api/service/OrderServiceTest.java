@@ -36,6 +36,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.ResourceAccessException;
@@ -373,6 +375,136 @@ public class OrderServiceTest {
         assertThat(result.getTotalOrderPrice()).isEqualTo(20260901L);
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
         verify(tossClient, never()).confirm(any());
+    }
+
+    // 승인 요청이 처리 중(PAYING)인 주문. 토스 응답을 기다리는 사이 expireIfStale(1L)이 끼어들 수 있도록 orderId를 지정
+    private Order orderForExpirationRace(){
+        Order order = pendingOrder();
+        ReflectionTestUtils.setField(order, "orderId", 1L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+
+        return order;
+    }
+
+    private Payment donePayment(String paymentKey){
+        Payment payment = tossPayment("DONE");
+        when(payment.paymentKey()).thenReturn(paymentKey);
+        return payment;
+    }
+
+    @Test
+    void authTossPayment_paidByExpirationBeforeApproved_returnsSuccessTest(){
+        Order existOrder = orderForExpirationRace();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        Payment done = donePayment("toss-test-payment-key");
+
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            return mock(Payment.class);
+        });
+
+        OrderResponseDTO result = orderService.authTossPayment(request);
+
+        assertThat(result.getOrderUid()).isEqualTo(existOrder.getOrderUid());
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        // 장바구니 정리는 스케줄러가 한 번만, 재고는 건드리지 않음
+        verify(cartRepository, times(1)).findByUserId(1L);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void authTossPayment_paidByExpirationBeforeFailed_returnsSuccessTest(){
+        Order existOrder = orderForExpirationRace();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        Payment done = donePayment("toss-test-payment-key");
+
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            return new TossError("ALREADY_PROCESSED_PAYMENT", "이미 처리된 결제 입니다.");
+        });
+
+        OrderResponseDTO result = orderService.authTossPayment(request);
+
+        assertThat(result.getOrderUid()).isEqualTo(existOrder.getOrderUid());
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        verify(cartRepository, times(1)).findByUserId(1L);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void authTossPayment_paidByExpirationBeforeUncertain_returnsSuccessTest(){
+        Order existOrder = orderForExpirationRace();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
+        Payment done = donePayment("toss-test-payment-key");
+
+        // 첫 조회(스케줄러)는 성공, 두 번째 조회(승인 요청의 확인)는 실패 → Uncertain
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
+                .thenReturn(done)
+                .thenThrow(new ResourceAccessException("Connect timed out"));
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            throw new ResourceAccessException("Read timed out");
+        });
+
+        OrderResponseDTO result = orderService.authTossPayment(request);
+
+        assertThat(result.getOrderUid()).isEqualTo(existOrder.getOrderUid());
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        verify(cartRepository, times(1)).findByUserId(1L);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void authTossPayment_paidWithDifferentKey_rejectsAndLogsErrorTest(CapturedOutput output){
+        Order existOrder = orderForExpirationRace();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("requested-payment-key-AAA111", 1L, 1000L);
+        Payment done = donePayment("stored-payment-key-BBB222");
+
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            return mock(Payment.class);
+        });
+
+        InvalidOrderStatusException e = assertThrows(InvalidOrderStatusException.class,
+                () -> orderService.authTossPayment(request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_STATUS_INVALID);
+        assertThat(existOrder.getPaymentKey()).isEqualTo("stored-payment-key-BBB222");
+        assertThat(output.getAll().lines()).anySatisfy(line -> assertThat(line)
+                .contains("ERROR", "Payment key mismatch", "orderUid=" + existOrder.getOrderUid(), "outcome=Approved"));
+        assertThat(output.getAll())
+                .doesNotContain("requested-payment-key-AAA111", "stored-payment-key-BBB222");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void authTossPayment_expiredBeforeApproved_rejectsAndLogsErrorTest(CapturedOutput output){
+        Order existOrder = orderForExpirationRace();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("requested-payment-key-AAA111", 1L, 1000L);
+
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
+                .thenReturn(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            return mock(Payment.class);
+        });
+
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(request));
+
+        // 만료 때 복구한 재고를 다시 건드리지 않고, 수동 환불이 필요하다는 오류 로그를 남김
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.EXPIRED);
+        verify(productRepository, times(1)).increaseStock(1L, 1L);
+        verify(cartRepository, never()).findByUserId(any());
+        assertThat(output.getAll().lines()).anySatisfy(line -> assertThat(line)
+                .contains("ERROR", "manual refund required", "orderUid=" + existOrder.getOrderUid()));
+        assertThat(output.getAll()).doesNotContain("requested-payment-key-AAA111");
     }
 
     @Test

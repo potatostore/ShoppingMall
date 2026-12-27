@@ -148,6 +148,15 @@ public class OrderService {
             Order tossOrder = orderRepository.findByOrderUidForUpdate(tossPaymentRequestDTO.orderId())
                     .orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
+            // 토스 응답을 기다리는 사이 만료 스케줄러(expireIfStale)가 먼저 결제 완료 처리했을 수 있음
+            // 저장된 paymentKey가 같으면 이 결제는 이미 반영된 것 → 토스 결과와 무관하게 성공 (재고·장바구니는 다시 건드리지 않음)
+            if(tossOrder.getOrderStatus() == OrderStatus.PAID
+                    && tossPaymentRequestDTO.paymentKey().equals(tossOrder.getPaymentKey())){
+                return new OrderResponseDTO(tossOrder);
+            }
+            // 아래 반영은 결제 가능 상태가 아니면 400 → 돈이 걸린 경우는 그 전에 오류 로그를 남김
+            logPaymentConflict(tossOrder, tossPaymentRequestDTO.paymentKey(), outcome);
+
             return switch(outcome){
                 case PaymentOutcome.Approved approved -> {
                     completePayment(tossOrder, approved.paymentKey());
@@ -164,14 +173,29 @@ public class OrderService {
             };
         });
 
+        // 응답이 있으면 결제 완료 (Approved이거나, 이미 같은 paymentKey로 PAID)
+        if(completed != null){
+            return completed;
+        }
         if(outcome instanceof PaymentOutcome.Failed){
             throw new PaymentException(ErrorCode.PAYMENT_FAILED);
         }
-        if(outcome instanceof PaymentOutcome.Uncertain){
-            throw new PaymentException(ErrorCode.TOSS_SERVER_ERROR);
-        }
+        throw new PaymentException(ErrorCode.TOSS_SERVER_ERROR);
+    }
 
-        return completed;
+    private void logPaymentConflict(Order order, String requestedPaymentKey, PaymentOutcome outcome){
+        if(order.getOrderStatus() == OrderStatus.PAID){
+            log.error("Payment key mismatch on already paid order, check for double payment (orderId={}, orderUid={}, outcome={}, requestedKey={})",
+                    order.getOrderId(), order.getOrderUid(), outcome.getClass().getSimpleName(), maskPaymentKey(requestedPaymentKey));
+        } else if(order.getOrderStatus() == OrderStatus.EXPIRED && outcome instanceof PaymentOutcome.Approved){
+            log.error("Toss approved payment but order is EXPIRED, manual refund required (orderId={}, orderUid={}, requestedKey={})",
+                    order.getOrderId(), order.getOrderUid(), maskPaymentKey(requestedPaymentKey));
+        }
+    }
+
+    // paymentKey는 환불 API에 쓰이는 값이라 로그에는 대조용 끝 6자리만 남김
+    private static String maskPaymentKey(String paymentKey){
+        return paymentKey.length() > 6 ? "***" + paymentKey.substring(paymentKey.length() - 6) : "***";
     }
 
     // 트랜잭션 밖에서 토스 승인 요청. 타임아웃·연결 끊김 시 결제 조회로 실제 상태 확인

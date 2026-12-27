@@ -114,6 +114,29 @@ class OrderPaymentTransactionTest {
     }
 
     @Test
+    void authTossPayment_expirationCommitsPaidDuringConfirm_returnsSuccess(){
+        User user = saveUser("pay-race@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        Payment done = paymentWithStatus("DONE");
+        when(done.paymentKey()).thenReturn("pk-race-1");
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenReturn(done);
+
+        // 승인 응답을 기다리는 사이 만료 스케줄러가 자기 트랜잭션으로 PAID를 커밋
+        when(tossClient.confirm(any())).thenAnswer(invocation -> {
+            orderService.expireIfStale(saved.getOrderId());
+            return mock(Payment.class);
+        });
+
+        orderService.authTossPayment(new TossPaymentRequestDTO("pk-race-1", saved.getOrderUid(), 1000L));
+
+        Order updated = orderRepository.findById(saved.getOrderId()).orElseThrow();
+        assertThat(updated.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(updated.getPaymentKey()).isEqualTo("pk-race-1");
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(9L);
+    }
+
+    @Test
     void cancelOrder_callsTossOutsideTransaction_andRevertsToPaidOnFailure(){
         User user = saveUser("cancel-tx@gmail.com");
         Product product = saveProduct(10L);
