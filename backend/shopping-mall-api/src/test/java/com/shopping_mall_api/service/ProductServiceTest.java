@@ -163,7 +163,7 @@ public class ProductServiceTest {
                 .productDetailCreateDTOList(List.of(productDetailCreateDTO))
                 .build();
 
-        when(productRepository.findById(1L)).thenReturn(Optional.of(existProduct));
+        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existProduct));
 
         ProductResponseDTO result = productService.patchProduct(1L, productUpdateDTO);
 
@@ -174,7 +174,7 @@ public class ProductServiceTest {
 
     @Test
     void patchProduct_productNotFoundExceptionTest(){
-        when(productRepository.findById(999L)).thenReturn(Optional.empty());
+        when(productRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         ProductDetailUpdateDTO productDetailUpdateDTO = new ProductDetailUpdateDTO(
                 "Test Detail Update"
@@ -208,7 +208,7 @@ public class ProductServiceTest {
                 .productDetailCreateDTOList(List.of(productDetailCreateDTO))
                 .build();
 
-        when(productRepository.findById(1L)).thenReturn(Optional.of(existProduct));
+        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existProduct));
 
         ProductResponseDTO result = productService.putProduct(1L, productUpdateDTO);
 
@@ -219,7 +219,7 @@ public class ProductServiceTest {
 
     @Test
     void putProduct_productNotFoundExceptionTest(){
-        when(productRepository.findById(999L)).thenReturn(Optional.empty());
+        when(productRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         ProductDetailUpdateDTO productDetailUpdateDTO = new ProductDetailUpdateDTO(
                 "Test Detail Update"

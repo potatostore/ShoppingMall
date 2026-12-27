@@ -76,7 +76,8 @@ public class ProductService {
         CheckConfig.npeCheck(productId, "productId");
         CheckConfig.npeCheck(productUpdateDTO, "productUpdateDTO");
 
-        Product patchProduct = productRepository.findById(productId)
+        // 행 잠금으로 읽어야 커밋 전까지 주문의 재고 차감이 끼어들지 못함 (stock을 보내지 않아도 UPDATE에 stock이 포함됨)
+        Product patchProduct = productRepository.findByIdForUpdate(productId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.PRODUCT_NOT_FOUND, "Cannot Found Product (" + productId + ")"));
 
         patchProduct.patchProduct(productUpdateDTO);
@@ -89,7 +90,7 @@ public class ProductService {
         CheckConfig.npeCheck(productId, "productId");
         CheckConfig.npeCheck(productUpdateDTO, "productUpdateDTO");
 
-        Product putProduct = productRepository.findById(productId)
+        Product putProduct = productRepository.findByIdForUpdate(productId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.PRODUCT_NOT_FOUND, "Cannot Found Product (" + productId + ")"));
 
         putProduct.putProduct(productUpdateDTO);
