@@ -1,0 +1,27 @@
+# 운영 환경 프로필 (SPRING_PROFILES_ACTIVE=prod)
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+jwt:
+  access-token-expiration-ms: 1800000 # 30분
+  refresh-token-expiration-ms: 604800000 # 7일
+
+app:
+  cookie:
+    secure: true
+    same-site: ${APP_COOKIE_SAME_SITE:Lax}

@@ -232,4 +232,17 @@ public class AuthServiceTest {
         verify(refreshTokenRepository, never()).delete(anyLong());
         verify(refreshTokenRepository, never()).save(anyLong(), any(), anyLong());
     }
+
+    @Test
+    void cookieProperties_appliedToIssuedAndExpiredCookiesTest(){
+        ReflectionTestUtils.setField(authService, "cookieSecure", false);
+        ReflectionTestUtils.setField(authService, "cookieSameSite", "None");
+
+        LogInResponseDTO expired = authService.logOut(1L, null);
+
+        assertThat(expired.accessTokenCookie().isSecure()).isFalse();
+        assertThat(expired.accessTokenCookie().getSameSite()).isEqualTo("None");
+        assertThat(expired.refreshTokenCookie().isSecure()).isFalse();
+        assertThat(expired.refreshTokenCookie().getSameSite()).isEqualTo("None");
+    }
 }

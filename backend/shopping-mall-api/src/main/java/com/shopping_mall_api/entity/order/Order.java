@@ -131,22 +131,57 @@ public class Order extends BaseEntity {
         updateTotalOrderPrice();
     }
 
-    public void completePayment(String paymentKey){
+    // 결제 승인 외부 호출 직전 진행 중 상태로 전이 (중복 승인·수량 수정·취소 방지)
+    public void startPayment(){
         checkPending();
+        this.orderStatus = OrderStatus.PAYING;
+    }
+
+    // 토스 통신 장애 등으로 실제 결제 상태를 확정할 수 없을 때 재시도 가능하도록 PENDING 복구
+    public void revertToPending(){
+        if(this.orderStatus != OrderStatus.PAYING){
+            throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
+                    "Order is not PAYING (current : " + this.orderStatus + ")");
+        }
+        this.orderStatus = OrderStatus.PENDING;
+    }
+
+    public void completePayment(String paymentKey){
+        checkPayable();
         CheckConfig.npeAndBlankCheck(paymentKey, "paymentKey");
         this.paymentKey = paymentKey;
         this.orderStatus = OrderStatus.PAID;
     }
 
-    // 결제창 이탈 등으로 일정 시간 결제되지 않은 주문 (OrderExpirationScheduler)
+    // 결제창 이탈 또는 결제 승인 중 비정상 중단(PAYING)으로 오래 머문 주문 만료 (OrderExpirationScheduler)
     public void expire(){
-        checkPending();
+        checkPayable();
         this.orderStatus = OrderStatus.EXPIRED;
     }
 
-    // 결제 전(PENDING) 또는 결제 완료(PAID) 주문만 취소 가능. PAID는 토스 결제 취소가 성공한 뒤에 호출
+    // 유료(PAID) 주문 환불 외부 호출 직전 진행 중 상태로 전이 (중복 환불 요청 방지)
+    public void startCancel(){
+        if(this.orderStatus != OrderStatus.PAID){
+            throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
+                    "Order is not PAID (current : " + this.orderStatus + ")");
+        }
+        this.orderStatus = OrderStatus.CANCELING;
+    }
+
+    // 토스 환불 거절·네트워크 오류 시 같은 Idempotency-Key로 재시도할 수 있도록 PAID 복구
+    public void revertToPaid(){
+        if(this.orderStatus != OrderStatus.CANCELING){
+            throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
+                    "Order is not CANCELING (current : " + this.orderStatus + ")");
+        }
+        this.orderStatus = OrderStatus.PAID;
+    }
+
+    // 결제 전(PENDING) 바로 취소 또는 결제 완료(PAID/CANCELING) 환불 성공 후 취소
     public void cancel(){
-        if(this.orderStatus != OrderStatus.PENDING && this.orderStatus != OrderStatus.PAID){
+        if(this.orderStatus != OrderStatus.PENDING
+                && this.orderStatus != OrderStatus.PAID
+                && this.orderStatus != OrderStatus.CANCELING){
             throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
                     "Order cannot be canceled (current : " + this.orderStatus + ")");
         }
@@ -154,7 +189,7 @@ public class Order extends BaseEntity {
     }
 
     public void failPayment(){
-        checkPending();
+        checkPayable();
         this.orderStatus = OrderStatus.FAILED;
         //주문 재고 복구
         //쿠폰 및 포인트 복구(미사용 처리)
@@ -165,6 +200,13 @@ public class Order extends BaseEntity {
         if(this.orderStatus != OrderStatus.PENDING){
             throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
                     "Order is not PENDING (current : " + this.orderStatus + ")");
+        }
+    }
+
+    private void checkPayable(){
+        if(this.orderStatus != OrderStatus.PENDING && this.orderStatus != OrderStatus.PAYING){
+            throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
+                    "Order is not PENDING or PAYING (current : " + this.orderStatus + ")");
         }
     }
 }

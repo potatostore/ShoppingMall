@@ -34,8 +34,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.time.LocalDate;
@@ -58,6 +60,7 @@ public class OrderServiceTest {
     @Mock private ProductRepository productRepository;
     @Mock private CartRepository cartRepository;
     @Mock private TossClient tossClient;
+    @Spy private TransactionOperations transactionOperations = TransactionOperations.withoutTransaction();
 
     @InjectMocks private OrderService orderService;
 
@@ -824,6 +827,7 @@ public class OrderServiceTest {
     void expireIfStale_noPaymentAtToss_expiresAndRestoresStockTest(){
         Order existOrder = pendingOrder();
 
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
                 .thenReturn(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
@@ -839,6 +843,7 @@ public class OrderServiceTest {
         Order existOrder = pendingOrder();
         Payment aborted = tossPayment("ABORTED");
 
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(aborted);
 
@@ -854,6 +859,7 @@ public class OrderServiceTest {
         Payment done = tossPayment("DONE");
         when(done.paymentKey()).thenReturn("pk-late");
 
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
 
@@ -870,7 +876,7 @@ public class OrderServiceTest {
         Order existOrder = pendingOrder();
         Payment inProgress = tossPayment("IN_PROGRESS");
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(inProgress);
 
         orderService.expireIfStale(1L);
@@ -883,7 +889,7 @@ public class OrderServiceTest {
     void expireIfStale_lookupFails_keepsPendingTest(){
         Order existOrder = pendingOrder();
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenThrow(new ResourceAccessException("timeout"));
 
         orderService.expireIfStale(1L);
@@ -896,11 +902,34 @@ public class OrderServiceTest {
     void expireIfStale_alreadyPaid_skipsTest(){
         Order existOrder = paidOrder();
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
 
         orderService.expireIfStale(1L);
 
         assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        verifyNoInteractions(tossClient);
+    }
+
+    @Test
+    void authTossPayment_alreadyPayingRejectedTest(){
+        Order existOrder = pendingOrder();
+        existOrder.startPayment();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("pk-1", 1L, 1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.authTossPayment(request));
+        verifyNoInteractions(tossClient);
+    }
+
+    @Test
+    void cancelOrder_alreadyCancelingRejectedTest(){
+        Order existOrder = paidOrder();
+        existOrder.startCancel();
+
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
+
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.cancelOrder(1L, 1L, null));
         verifyNoInteractions(tossClient);
     }
 
@@ -958,5 +987,83 @@ public class OrderServiceTest {
         when(orderRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> orderService.deleteOrder(999L));
+    }
+
+    private Order cancelingOrder(){
+        Order order = paidOrder();
+        order.startCancel();
+        return order;
+    }
+
+    @Test
+    void recoverStaleCancel_tossCanceled_cancelsAndRestoresStockTest(){
+        Order existOrder = cancelingOrder();
+        Payment canceled = tossPayment("CANCELED");
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(canceled);
+
+        orderService.recoverStaleCancel(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.CANCELED);
+        verify(productRepository).increaseStock(1L, 1L);
+    }
+
+    @Test
+    void recoverStaleCancel_tossDone_revertsToPaidTest(){
+        Order existOrder = cancelingOrder();
+        Payment done = tossPayment("DONE");
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+
+        orderService.recoverStaleCancel(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void recoverStaleCancel_unexpectedStatus_keepsCancelingTest(){
+        Order existOrder = cancelingOrder();
+        Payment partial = tossPayment("PARTIAL_CANCELED");
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(partial);
+
+        orderService.recoverStaleCancel(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.CANCELING);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void recoverStaleCancel_lookupError_keepsCancelingTest(){
+        Order existOrder = cancelingOrder();
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
+                .thenThrow(new ResourceAccessException("timeout"))
+                .thenReturn(new TossError("UNKNOWN", "error"));
+
+        orderService.recoverStaleCancel(1L);
+        orderService.recoverStaleCancel(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.CANCELING);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void recoverStaleCancel_notCanceling_skipsTest(){
+        Order existOrder = paidOrder();
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+
+        orderService.recoverStaleCancel(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        verifyNoInteractions(tossClient);
     }
 }

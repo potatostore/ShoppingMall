@@ -7,6 +7,8 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+  flyway:
+    enabled: false
 
 jwt:
   secret-key: testOnlyJwtSecretKeyForUnitTestsNotForProd00 # 테스트 전용 키 (영문·숫자 44자 = Base64 33바이트, HS256 최소 32바이트 충족)
