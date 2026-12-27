@@ -403,6 +403,35 @@ class SchemaProbeTest {
         log("  장바구니 담기 결과: " + cartResult[0].get(60, TimeUnit.SECONDS));
         dump("주문 상태 (토스 승인은 성공한 상황)", "SELECT order_status, payment_key FROM orders WHERE order_id = ?", created.getOrderId());
         logDeadlock();
+        dump("두 요청이 끝난 뒤 장바구니 (합계 컬럼과 실제 항목)", "SELECT c.total_cart_price, COUNT(ci.cart_item_id) AS item_rows, SUM(ci.quantity * p.price) AS real_total FROM cart c LEFT JOIN cart_item ci ON ci.cart_id = c.cart_id LEFT JOIN product p ON p.product_id = ci.product_id WHERE c.user_id = ? GROUP BY c.cart_id, c.total_cart_price", user);
+        pool.shutdown();
+    }
+
+    // ---------- P8. 같은 상품 찜 동시 요청 ----------
+
+    @Test
+    void likesConcurrency() throws Exception {
+        log("\n### P8 같은 사용자가 같은 상품 찜을 동시에 두 번 요청 50회 (likesService.like)");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CyclicBarrier start = new CyclicBarrier(2);
+        long user = signUp("likes-race@example.com");
+        Map<String, Integer> outcomes = new TreeMap<>();
+        for(int i = 0; i < 50; i++){
+            long product = newProduct(10);
+            List<Future<String>> pair = java.util.stream.IntStream.range(0, 2).mapToObj(n -> pool.submit(() -> {
+                try {
+                    start.await(10, TimeUnit.SECONDS);
+                    likesService.like(user, product);
+                    return "ok";
+                } catch (Exception e) {
+                    return e.getClass().getSimpleName();
+                }
+            })).toList();
+            String a = pair.get(0).get(60, TimeUnit.SECONDS);
+            String b = pair.get(1).get(60, TimeUnit.SECONDS);
+            outcomes.merge(String.join("+", java.util.stream.Stream.of(a, b).sorted().toList()), 1, Integer::sum);
+        }
+        outcomes.forEach((key, count) -> log("  " + key + " : " + count + "회"));
         pool.shutdown();
     }
 
