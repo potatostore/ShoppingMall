@@ -36,10 +36,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.ResourceAccessException;
 
+import java.net.SocketTimeoutException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -792,17 +795,59 @@ public class OrderServiceTest {
     }
 
     @Test
-    void cancelOrder_tossNetworkError_keepsPaidTest(){
+    void cancelOrder_tossNoResponse_keepsCancelingTest(){
         Order existOrder = paidOrder();
 
         when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUser_UserId(1L, 1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.cancel(any(), any(), any())).thenThrow(new ResourceAccessException("Read timed out"));
 
-        PaymentException e = assertThrows(PaymentException.class, () -> orderService.cancelOrder(1L, 1L, null));
+        OrderResponseDTO result = orderService.cancelOrder(1L, 1L, null);
 
-        // 같은 Idempotency-Key로 재시도할 수 있도록 PAID 유지
-        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
-        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        // 환불됐는지 알 수 없음 → 실패로 단정하지 않고 CANCELING 유지, 재고도 그대로
+        assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.CANCELING);
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.CANCELING);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
+    @Test
+    void cancelOrder_tossNoResponseThenRecoveryFindsRefund_restoresStockOnceTest(){
+        Order existOrder = paidOrder();
+        Payment canceled = tossPayment("CANCELED");
+
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUser_UserId(1L, 1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.cancel(any(), any(), any())).thenThrow(new ResourceAccessException("Read timed out"));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(canceled);
+
+        orderService.cancelOrder(1L, 1L, null);
+        orderService.recoverStaleCancel(1L);
+        orderService.recoverStaleCancel(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.CANCELED);
+        verify(productRepository, times(1)).increaseStock(1L, 1L);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void cancelOrder_tossNoResponse_doesNotLogPaymentKeyTest(CapturedOutput output){
+        Order existOrder = pendingOrder();
+        existOrder.completePayment("secret-payment-key-CCC333");
+
+        when(orderRepository.findByOrderIdAndUserIdForUpdate(1L, 1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByOrderIdAndUser_UserId(1L, 1L)).thenReturn(Optional.of(existOrder));
+        // RestClient의 I/O 오류 메시지에는 paymentKey가 든 요청 URL이 포함됨 (TossClientTest에서 확인)
+        when(tossClient.cancel(any(), any(), any())).thenThrow(new ResourceAccessException(
+                "I/O error on POST request for \"https://api.tosspayments.com/v1/payments/secret-payment-key-CCC333/cancel\": Read timed out",
+                new SocketTimeoutException("Read timed out")));
+
+        orderService.cancelOrder(1L, 1L, null);
+
+        assertThat(output.getAll().lines()).anySatisfy(line -> assertThat(line)
+                .contains("WARN", "keep CANCELING", "orderUid=" + existOrder.getOrderUid(), "Read timed out"));
+        assertThat(output.getAll()).doesNotContain("secret-payment-key-CCC333");
     }
 
     @Test

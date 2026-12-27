@@ -1,5 +1,6 @@
 package com.shopping_mall_api.repository;
 
+import com.shopping_mall_api.dto.order.OrderResponseDTO;
 import com.shopping_mall_api.dto.payment.toss.TossPaymentRequestDTO;
 import com.shopping_mall_api.dto.payment.toss.response.Payment;
 import com.shopping_mall_api.dto.payment.toss.response.TossError;
@@ -29,6 +30,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.client.ResourceAccessException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -114,9 +116,9 @@ class OrderPaymentTransactionTest {
     }
 
     @Test
-    void cancelOrder_callsTossOutsideTransaction_andRevertsToPaidOnFailure(){
+    void cancelOrder_callsTossOutsideTransaction_andKeepsCancelingOnNoResponse(){
         User user = saveUser("cancel-tx@gmail.com");
-        Product product = saveProduct(10L);
+        Product product = saveProduct(9L);
         Order saved = savePendingOrder(user, product);
         saved.completePayment("pk-cancel-1");
         orderRepository.save(saved);
@@ -130,15 +132,48 @@ class OrderPaymentTransactionTest {
             throw new ResourceAccessException("Read timed out");
         });
 
-        PaymentException ex = assertThrows(PaymentException.class,
-                () -> orderService.cancelOrder(user.getUserId(), saved.getOrderId(), "단순 변심"));
+        OrderResponseDTO response = orderService.cancelOrder(user.getUserId(), saved.getOrderId(), "단순 변심");
 
-        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
+        assertThat(response.getOrderStatus()).isEqualTo(OrderStatus.CANCELING);
         assertThat(txActiveDuringHttp.get()).isFalse();
         assertThat(dbStatusDuringHttp.get()).isEqualTo(OrderStatus.CANCELING);
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.CANCELING);
 
-        Order reverted = orderRepository.findById(saved.getOrderId()).orElseThrow();
-        assertThat(reverted.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        // 복구 스케줄러 대상: 기준 시간(10분)이 지나기 전에는 제외, 지나면 포함
+        assertThat(orderService.findStaleCancelingOrderIds(LocalDateTime.now().minusMinutes(10), 100))
+                .doesNotContain(saved.getOrderId());
+        assertThat(orderService.findStaleCancelingOrderIds(LocalDateTime.now().plusMinutes(1), 100))
+                .contains(saved.getOrderId());
+
+        Payment canceled = paymentWithStatus("CANCELED");
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenReturn(canceled);
+        orderService.recoverStaleCancel(saved.getOrderId());
+        orderService.recoverStaleCancel(saved.getOrderId());
+
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.CANCELED);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(10L);
+    }
+
+    @Test
+    void cancelOrder_tossRejected_commitsPaidAndKeepsStock(){
+        User user = saveUser("cancel-rejected@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        saved.completePayment("pk-rejected-1");
+        orderRepository.save(saved);
+
+        when(tossClient.cancel(anyString(), anyString(), anyString()))
+                .thenReturn(new TossError("NOT_CANCELABLE_PAYMENT", "취소 할 수 없는 결제 입니다."));
+
+        PaymentException ex = assertThrows(PaymentException.class,
+                () -> orderService.cancelOrder(user.getUserId(), saved.getOrderId(), null));
+
+        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_CANCEL_FAILED);
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.PAID);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(9L);
     }
 
     @Test

@@ -360,7 +360,8 @@ public class OrderService {
     private static final String DEFAULT_CANCEL_REASON = "고객 요청에 의한 주문 취소";
 
     // 본인 주문 취소. PENDING → TX1에서 바로 취소·재고 복구
-    // PAID → TX1(PAID → CANCELING) → Toss 환불 호출(트랜잭션 밖) → TX2(성공: CANCELED+재고 복구 / 실패: PAID 복구)
+    // PAID → TX1(PAID → CANCELING) → Toss 환불 호출(트랜잭션 밖) → TX2(성공: CANCELED+재고 복구 / 거절: PAID 복구)
+    // 환불 응답이 없으면(타임아웃·연결 끊김) CANCELING 그대로 응답 → recoverStaleCancel이 토스 조회로 확정
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderResponseDTO cancelOrder(Long userId, Long orderId, String cancelReason){
         CheckConfig.npeCheck(userId, "userId");
@@ -396,7 +397,18 @@ public class OrderService {
         }
 
         String effectiveReason = (cancelReason == null || cancelReason.isBlank()) ? DEFAULT_CANCEL_REASON : cancelReason;
-        PaymentException cancelFailure = requestTossCancel(preparation.paymentKey(), preparation.orderUid(), effectiveReason);
+        PaymentException cancelFailure;
+        try {
+            cancelFailure = requestTossCancel(preparation.paymentKey(), preparation.orderUid(), effectiveReason);
+        } catch (ResourceAccessException e) {
+            // 토스가 환불했는지 알 수 없으므로 PAID로 되돌리지 않음
+            // 예외 메시지의 요청 URL에 paymentKey가 들어 있어 원인 예외만 남김
+            log.warn("Toss cancel got no response, keep CANCELING until recovery (orderId={}, orderUid={}, cause={})",
+                    orderId, preparation.orderUid(), e.getMostSpecificCause().toString());
+            return transactionOperations.execute(status -> orderRepository.findByOrderIdAndUser_UserId(orderId, userId)
+                    .map(OrderResponseDTO::new)
+                    .orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND)));
+        }
 
         OrderResponseDTO canceled = transactionOperations.execute(status -> {
             Order order = orderRepository.findByOrderIdAndUserIdForUpdate(orderId, userId)
@@ -419,14 +431,9 @@ public class OrderService {
         return canceled;
     }
 
+    // 토스가 거절했거나 환불이 끝나지 않은 응답이면 예외를 반환, 환불 성공이면 null. 응답이 없으면 ResourceAccessException을 그대로 던짐
     private PaymentException requestTossCancel(String paymentKey, Long orderUid, String cancelReason){
-        TossResponse response;
-        try {
-            response = tossClient.cancel(paymentKey, cancelReason, "cancel-" + orderUid);
-        } catch (ResourceAccessException e) {
-            log.warn("Toss cancel I/O error (orderUid={})", orderUid, e);
-            return new PaymentException(ErrorCode.TOSS_SERVER_ERROR);
-        }
+        TossResponse response = tossClient.cancel(paymentKey, cancelReason, "cancel-" + orderUid);
 
         return switch(response){
             case TossError tossError -> {
@@ -450,7 +457,7 @@ public class OrderService {
         return orderRepository.findOrderIdsByStatusUpdatedBefore(OrderStatus.CANCELING, threshold, PageRequest.of(0, limit));
     }
 
-    // 환불 도중 서버 종료·TX2 실패로 CANCELING에 멈춘 주문 복구 (OrderExpirationScheduler가 주문마다 호출)
+    // 환불 응답 없음·서버 종료·TX2 실패로 CANCELING에 멈춘 주문 복구 (OrderExpirationScheduler가 주문마다 호출)
     // TX1(대상 orderUid 조회) → Toss 결제 조회(트랜잭션 밖) → TX2(행 잠금 후 상태 재확인 및 반영)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void recoverStaleCancel(Long orderId){
