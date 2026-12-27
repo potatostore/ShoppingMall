@@ -72,7 +72,7 @@ export function IndexPage({
                     ))}
                 </ol>
 
-                <div className="mt-7 border-t border-line-strong pt-4">
+                <div className="mt-6 border-t border-line-strong pt-4">
                     <p className="text-xs text-ink-muted">바로 가기</p>
                     <div className="mt-2 grid grid-cols-2 gap-x-6 sm:grid-cols-3">
                         {shopLinks.map((link) => (
