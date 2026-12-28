@@ -96,6 +96,13 @@ public class SecurityConfig {
                                                             "/carts/items/{productId}", "/carts/me",
                                                             "/products/{productId}/likes").authenticated()
 
+                        // 주소록 (본인 것만, 서비스가 확인)
+                        .requestMatchers(HttpMethod.GET, "/users/me/addresses").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/users/me/addresses").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/users/me/addresses/{addressId}",
+                                                           "/users/me/addresses/{addressId}/default").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/users/me/addresses/{addressId}").authenticated()
+
                         // Permit All
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/users/login", "/users/signup", "/auth/reissue").permitAll()

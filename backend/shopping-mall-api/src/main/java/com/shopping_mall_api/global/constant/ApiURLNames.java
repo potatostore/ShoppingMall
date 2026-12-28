@@ -10,6 +10,14 @@ public class ApiURLNames {
     public static final String deleteUserURL = "/me";
     public static final String findIdURL = "/find-id";
 
+    // addresses api (로그인한 회원 본인의 주소록)
+    public static final String addressURL = "/users/me/addresses";
+    public static final String createAddressURL = "";
+    public static final String findAddressesURL = "";
+    public static final String updateAddressURL = "/{addressId}";
+    public static final String deleteAddressURL = "/{addressId}";
+    public static final String defaultAddressURL = "/{addressId}/default";
+
     // carts api
     public static final String cartURL = "/carts";
     public static final String addCartItemInCartURL = "";

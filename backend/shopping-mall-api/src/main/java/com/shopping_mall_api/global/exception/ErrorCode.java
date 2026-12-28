@@ -19,6 +19,10 @@ public enum ErrorCode {
     EMAIL_NOT_FOUND(HttpStatus.BAD_REQUEST, "U005", "Email not found"),
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "U006", "Invalid email or password"),
 
+    //Address
+    ADDRESS_NOT_FOUND(HttpStatus.NOT_FOUND, "AD001", "Cannot found address"),
+    ADDRESS_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "AD002", "Address limit exceeded"),
+
     //Product
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "P001", "Cannot found product"),
     PRODUCT_ALREADY_EXIST(HttpStatus.BAD_REQUEST, "P002", "Product Already Exist"),
