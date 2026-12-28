@@ -168,7 +168,7 @@ public class Order extends BaseEntity {
         this.orderStatus = OrderStatus.CANCELING;
     }
 
-    // 토스 환불 거절·네트워크 오류 시 같은 Idempotency-Key로 재시도할 수 있도록 PAID 복구
+    // 토스가 환불을 거절했거나 복구 조회에서 환불 안 됨(DONE)이 확인되면, 같은 Idempotency-Key로 다시 취소할 수 있도록 PAID 복구
     public void revertToPaid(){
         if(this.orderStatus != OrderStatus.CANCELING){
             throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,

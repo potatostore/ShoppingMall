@@ -12,10 +12,15 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import java.net.SocketTimeoutException;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -89,5 +94,27 @@ class TossClientTest {
 
         assertThat(((Payment) response).status()).isEqualTo("CANCELED");
         server.verify();
+    }
+
+    // OrderService는 ResourceAccessException을 "응답 없음"으로 보고 주문을 CANCELING에 둠
+    @Test
+    void cancel_timeout_throwsResourceAccessExceptionWithPaymentKeyInMessage(){
+        server.expect(requestTo(BASE + "/pk-in-url/cancel"))
+                .andRespond(withException(new SocketTimeoutException("Read timed out")));
+
+        assertThatThrownBy(() -> tossClient.cancel("pk-in-url", "단순 변심", "cancel-123456"))
+                .isInstanceOf(ResourceAccessException.class)
+                // 메시지를 그대로 로그에 남기면 paymentKey가 노출됨
+                .hasMessageContaining("pk-in-url");
+    }
+
+    @Test
+    void cancel_serverErrorWithNonJsonBody_throwsResourceAccessException(){
+        server.expect(requestTo(BASE + "/pk/cancel"))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY).contentType(MediaType.TEXT_HTML)
+                        .body("<html>502 Bad Gateway</html>"));
+
+        assertThatThrownBy(() -> tossClient.cancel("pk", "단순 변심", "cancel-123456"))
+                .isInstanceOf(ResourceAccessException.class);
     }
 }
