@@ -17,6 +17,11 @@ EXPLAIN ANALYZE SELECT order_id, user_id, created_at FROM orders IGNORE INDEX (i
 SELECT '== Q06 배송 대기 목록 (인덱스)' AS q;
 EXPLAIN ANALYZE SELECT order_id, user_id, created_at FROM orders WHERE delivery_status = 'READY' ORDER BY order_id LIMIT 20;
 
+-- 위에서 99만 행을 한꺼번에 바꿨으므로 인덱스에 지운 표시가 남아 있을 수 있음. 정리(purge)를 기다려 다시 잰다
+SELECT SLEEP(150);
+SELECT '== Q06 배송 대기 목록 (인덱스, 150초 뒤)' AS q;
+EXPLAIN ANALYZE SELECT order_id, user_id, created_at FROM orders WHERE delivery_status = 'READY' ORDER BY order_id LIMIT 20;
+
 SELECT '== Q07 가격순 1쪽 (인덱스 없이)' AS q;
 EXPLAIN ANALYZE SELECT * FROM product IGNORE INDEX (idx_product_price) WHERE product_status = 'ON_SALE' ORDER BY price, product_id LIMIT 20;
 SELECT '== Q07 가격순 1쪽 (인덱스)' AS q;
