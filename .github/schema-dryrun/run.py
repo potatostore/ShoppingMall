@@ -134,6 +134,15 @@ def small():
     show("D. information_schema 요약")
     print(script("dirty", "catalog.sql", "--table"))
 
+    show("D-1. 되돌리기 SQL (V11 까지 적용한 뒤)")
+    create("rb")
+    script("rb", "seed_dirty.sql")
+    script("rb", "cleanup.sql")
+    apply("rb", 2, 11)
+    script("rb", "rollback.sql")
+    print("ROLLBACK OK")
+    print(script("rb", "after_rollback.sql", "--table"))
+
 
 def large():
     show("E. 큰 데이터 (주문 100만) V1")

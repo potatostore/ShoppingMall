@@ -39,3 +39,8 @@ ALTER TABLE orders ADD CONSTRAINT ck_orders_total_price CHECK (total_order_price
 ALTER TABLE order_item ADD CONSTRAINT ck_order_item_quantity CHECK (quantity >= 1);
 ALTER TABLE order_item ADD CONSTRAINT ck_order_item_price CHECK (cur_order_item_price >= 0);
 ALTER TABLE order_item ADD CONSTRAINT ck_order_item_total CHECK (total_order_item_price = cur_order_item_price * quantity);
+
+-- 지금 있는 쿼리의 인덱스 (이름순·가격순 목록, 아이디 찾기). EXPLAIN ANALYZE 로 잰 것만
+CREATE INDEX idx_product_price ON product (price, product_id);
+CREATE INDEX idx_product_name ON product (name, product_id);
+CREATE INDEX idx_users_phone_name ON users (phone_number, name);
