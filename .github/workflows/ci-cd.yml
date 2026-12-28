@@ -22,19 +22,39 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: docker-db build
-        run: docker compose up -d db
-
-      - name: wait docker-db running
-        run: |
-          until docker compose exec -T db mysqladmin ping -h localhost -uroot -proot --silent ; do
-            echo "waiting mysql ready"
-            sleep 2
-          done
-      
       - name: test was
         working-directory: backend/shopping-mall-api
         run: ./gradlew test
         env:
           TOSS_SECRET_KEY: ${{ secrets.TOSS_SECRET_KEY }}
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend/shopping-mall-web
+
+    steps:
+      - name: Clone ShoppingMall
+        uses: actions/checkout@v4
+
+      - name: Node Set-up
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/shopping-mall-web/package-lock.json
+
+      - name: install dependencies
+        run: npm ci
+
+      - name: lint
+        run: npm run lint
+
+      - name: type check
+        run: npx tsc --noEmit
+
+      - name: build
+        run: npm run build
