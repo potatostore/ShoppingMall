@@ -128,7 +128,7 @@ public class AddressService {
 
     // MySQL REPEATABLE READ에서 앞 요청이 커밋한 주소를 읽으려면 이 잠금 조회가 트랜잭션의 첫 조회여야 함
     private User lockUser(Long userId){
-        return userRepository.findByIdForUpdate(userId)
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.USER_NOT_FOUND, "Cannot Found User (" + userId + ")"));
     }
 
