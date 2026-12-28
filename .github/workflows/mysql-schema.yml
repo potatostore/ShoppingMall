@@ -1,0 +1,58 @@
+name: MySQL schema check (temporary, address)
+
+# 임시 브랜치 전용. #44 의 검사 + 배송지 동시 등록 확인. 머지하지 않음
+on:
+  push:
+    branches: [dev/tmp-address-mysql-check]
+
+permissions:
+  contents: read
+
+jobs:
+  flyway-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          # 이 실행 동안에만 존재하는 검사용 DB
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: schema_check
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: gradle
+
+      - name: Run MySQL schema check and address concurrency probe
+        working-directory: backend/shopping-mall-api
+        run: ./gradlew test --tests '*MySqlSchemaValidationTest' --tests '*AddressMySqlProbeTest'
+        env:
+          SCHEMA_CHECK_DB_URL: jdbc:mysql://127.0.0.1:3306/schema_check?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+          SCHEMA_CHECK_DB_USERNAME: root
+          SCHEMA_CHECK_DB_PASSWORD: ""
+
+      # 환경 변수가 빠지면 테스트가 건너뛰어진 채 성공하므로 실제 실행 여부를 확인
+      - name: Fail if the MySQL tests did not run
+        working-directory: backend/shopping-mall-api
+        run: |
+          grep -q 'tests="1" skipped="0" failures="0" errors="0"' build/test-results/test/TEST-com.shopping_mall_api.repository.MySqlSchemaValidationTest.xml
+          grep -q 'tests="4" skipped="0" failures="0" errors="0"' build/test-results/test/TEST-com.shopping_mall_api.repository.AddressMySqlProbeTest.xml
+
+      - name: Show results
+        if: always()
+        working-directory: backend/shopping-mall-api
+        run: grep -h -E '<testsuite name=|^PROBE|<testcase name=' build/test-results/test/*.xml
