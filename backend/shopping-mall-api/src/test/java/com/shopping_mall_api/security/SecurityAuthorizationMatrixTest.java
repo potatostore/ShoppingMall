@@ -1,5 +1,6 @@
 package com.shopping_mall_api.security;
 
+import com.shopping_mall_api.controller.AddressController;
 import com.shopping_mall_api.controller.AuthController;
 import com.shopping_mall_api.controller.CartController;
 import com.shopping_mall_api.controller.LikesController;
@@ -10,6 +11,7 @@ import com.shopping_mall_api.dto.auth.LogInResponseDTO;
 import com.shopping_mall_api.global.security.JwtProvider;
 import com.shopping_mall_api.global.security.SecurityConfig;
 import com.shopping_mall_api.repository.redis.AccessTokenBlacklistRepository;
+import com.shopping_mall_api.service.address.AddressService;
 import com.shopping_mall_api.service.auth.AuthService;
 import com.shopping_mall_api.service.cart.CartService;
 import com.shopping_mall_api.service.likes.LikesService;
@@ -49,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // SecurityConfig 전 엔드포인트 인가 매트릭스 (공개 / 로그인 필요 / ADMIN 전용 / 기본 거부) 검증
 @WebMvcTest(controllers = {
+        AddressController.class,
         AuthController.class,
         UserController.class,
         CartController.class,
@@ -60,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SecurityAuthorizationMatrixTest {
     @Autowired private MockMvc mockMvc;
 
+    @MockBean private AddressService addressService;
     @MockBean private AuthService authService;
     @MockBean private UserService userService;
     @MockBean private CartService cartService;
@@ -92,6 +96,9 @@ class SecurityAuthorizationMatrixTest {
             """;
     private static final String PATCH_ORDER_BODY = """
             {"orderItemResponseDTOList":[{"productId":1,"quantity":2}]}
+            """;
+    private static final String CREATE_ADDRESS_BODY = """
+            {"recipientName":"홍길동","phoneNumber":"01000000000","zipCode":"00000","address1":"테스트로 1","isDefault":false}
             """;
     private static final String TOSS_AUTH_BODY = """
             {"paymentKey":"pk-test","orderId":1,"amount":1000}
@@ -159,7 +166,12 @@ class SecurityAuthorizationMatrixTest {
                 Arguments.of(HttpMethod.DELETE, "/users/me", null),
                 Arguments.of(HttpMethod.DELETE, "/carts/items/1", null),
                 Arguments.of(HttpMethod.DELETE, "/carts/me", null),
-                Arguments.of(HttpMethod.DELETE, "/products/1/likes", null)
+                Arguments.of(HttpMethod.DELETE, "/products/1/likes", null),
+                Arguments.of(HttpMethod.GET, "/users/me/addresses", null),
+                Arguments.of(HttpMethod.POST, "/users/me/addresses", CREATE_ADDRESS_BODY),
+                Arguments.of(HttpMethod.PATCH, "/users/me/addresses/1", "{}"),
+                Arguments.of(HttpMethod.PATCH, "/users/me/addresses/1/default", null),
+                Arguments.of(HttpMethod.DELETE, "/users/me/addresses/1", null)
         );
     }
 

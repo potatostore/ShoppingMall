@@ -11,6 +11,7 @@ import com.shopping_mall_api.dto.payment.toss.response.TossResponse;
 import com.shopping_mall_api.entity.order.Order;
 import com.shopping_mall_api.entity.order.OrderItem;
 import com.shopping_mall_api.entity.order.OrderStatus;
+import com.shopping_mall_api.entity.order.ShippingInfo;
 import com.shopping_mall_api.entity.product.Product;
 import com.shopping_mall_api.entity.user.User;
 import com.shopping_mall_api.global.client.toss.TossClient;
@@ -21,6 +22,7 @@ import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.global.exception.OutOfStockException;
 import com.shopping_mall_api.global.exception.PaymentException;
 import com.shopping_mall_api.global.exception.UnmatchedPriceException;
+import com.shopping_mall_api.repository.address.AddressRepository;
 import com.shopping_mall_api.repository.cart.CartRepository;
 import com.shopping_mall_api.repository.order.OrderRepository;
 import com.shopping_mall_api.repository.product.ProductRepository;
@@ -54,6 +56,7 @@ public class OrderService {
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final CartRepository cartRepository;
+    private final AddressRepository addressRepository;
 
     private final TossClient tossClient;
     private final TransactionOperations transactionOperations;
@@ -69,6 +72,9 @@ public class OrderService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.USER_NOT_FOUND, "Cannot Found User (" + userId + ")"));
+
+        // 재고를 빼기 전에 배송지부터 확인 (다른 탭에서 지운 배송지면 아무것도 바꾸지 않고 404)
+        ShippingInfo shippingInfo = copyShippingInfo(userId, orderCreateDTO);
 
         // 같은 상품이 여러 줄로 오면 수량을 합침 (OrderItem은 productId 기준으로 수정되므로 중복 불가)
         Map<Long, Long> quantityByProductId = new TreeMap<>();
@@ -106,12 +112,26 @@ public class OrderService {
                 .user(user)
                 .orderItemList(orderItemList)
                 .orderStatus(OrderStatus.PENDING)
+                .shippingInfo(shippingInfo)
                 .build();
 
         assignUniqueOrderUid(createOrder);
         orderRepository.save(createOrder);
 
         return new OrderResponseDTO(createOrder);
+    }
+
+    // 본인 배송지만 복사. addressId는 화면이 바뀔 때까지 선택 (없으면 배송지 없는 주문)
+    private ShippingInfo copyShippingInfo(Long userId, OrderCreateDTO orderCreateDTO){
+        Long addressId = orderCreateDTO.getAddressId();
+        if(addressId == null){
+            return null;
+        }
+
+        return addressRepository.findByAddressIdAndUser_UserId(addressId, userId)
+                .map(address -> ShippingInfo.from(address, orderCreateDTO.getDeliveryRequest()))
+                .orElseThrow(() -> new NotFoundException(ErrorCode.ADDRESS_NOT_FOUND,
+                        "Cannot Found Address (" + addressId + ")"));
     }
 
     // 외부 토스 결제 승인 호출을 DB 트랜잭션 밖으로 분리:

@@ -62,9 +62,13 @@ public class Order extends BaseEntity {
     @Min(value = 0, message = "totalOrderPrice must not be negative")
     private Long totalOrderPrice;
 
+    // 주문 시점 배송지 복사본. 배송지를 받기 전에 만든 주문은 null
+    @Embedded
+    private ShippingInfo shippingInfo;
+
     // OrderItem은 서비스가 Product 가격을 조회해 만든 뒤 전달 (클라이언트 가격 입력 금지)
     @Builder
-    public Order(User user, List<OrderItem> orderItemList, OrderStatus orderStatus) {
+    public Order(User user, List<OrderItem> orderItemList, OrderStatus orderStatus, ShippingInfo shippingInfo) {
         CheckConfig.npeCheck(user, "user");
         CheckConfig.npeAndEmptyCheck(orderItemList, "orderItemList");
         CheckConfig.npeCheck(orderStatus, "orderStatus");
@@ -74,6 +78,7 @@ public class Order extends BaseEntity {
         this.user = user;
         this.orderUid = generateOrderUid();
         this.orderStatus = orderStatus;
+        this.shippingInfo = shippingInfo;
     }
 
     private static Long generateOrderUid(){

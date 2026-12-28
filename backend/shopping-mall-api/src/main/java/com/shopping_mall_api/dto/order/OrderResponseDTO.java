@@ -21,6 +21,7 @@ public class OrderResponseDTO {
     private Long totalOrderPrice;
     private OrderStatus orderStatus;
     private LocalDateTime createdAt;
+    private ShippingInfoResponseDTO shippingInfo;
 
     @Builder
     public OrderResponseDTO(Order order){
@@ -34,5 +35,6 @@ public class OrderResponseDTO {
         this.totalOrderPrice = order.getTotalOrderPrice();
         this.orderStatus = order.getOrderStatus();
         this.createdAt = order.getCreatedAt();
+        this.shippingInfo = ShippingInfoResponseDTO.from(order.getShippingInfo());
     }
 }

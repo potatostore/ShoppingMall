@@ -3,6 +3,7 @@ package com.shopping_mall_api.global.constant;
 public class TableNames {
     // user db table name
     public static final String userTableName = "users";
+    public static final String addressTableName = "address";
 
     // product db table name
     public static final String productTableName = "product";

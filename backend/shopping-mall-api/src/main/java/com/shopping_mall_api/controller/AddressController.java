@@ -4,36 +4,62 @@ import com.shopping_mall_api.dto.address.AddressCreateDTO;
 import com.shopping_mall_api.dto.address.AddressResponseDTO;
 import com.shopping_mall_api.dto.address.AddressUpdateDTO;
 import com.shopping_mall_api.global.api.ApiResponse;
+import com.shopping_mall_api.global.constant.ApiURLNames;
+import com.shopping_mall_api.service.address.AddressService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-// [뼈대] 구현 시: @RestController, @RequiredArgsConstructor, @CrossOrigin(기존 컨트롤러와 동일)
-//         ApiURLNames에 경로 상수 추가, SecurityConfig에 로그인 필요(authenticated) 등록
+// 로그인한 회원 본인의 주소록
+@RestController
+@RequestMapping(ApiURLNames.addressURL)
+@RequiredArgsConstructor
 public class AddressController {
+    private final AddressService addressService;
 
-    // POST /users/me/addresses
-    public ResponseEntity<ApiResponse<AddressResponseDTO>> createAddress(Long userId, AddressCreateDTO addressCreateDTO){
-        throw new UnsupportedOperationException("TODO");
+    @PostMapping(ApiURLNames.createAddressURL)
+    public ResponseEntity<ApiResponse<AddressResponseDTO>> createAddress(
+            @AuthenticationPrincipal Long userId, @RequestBody @Valid AddressCreateDTO addressCreateDTO){
+        return ResponseEntity.ok(ApiResponse.success(
+                "Success : create address",
+                addressService.createAddress(userId, addressCreateDTO)
+        ));
     }
 
-    // GET /users/me/addresses
-    public ResponseEntity<ApiResponse<List<AddressResponseDTO>>> getMyAddresses(Long userId){
-        throw new UnsupportedOperationException("TODO");
+    @GetMapping(ApiURLNames.findAddressesURL)
+    public ResponseEntity<ApiResponse<List<AddressResponseDTO>>> getMyAddresses(@AuthenticationPrincipal Long userId){
+        return ResponseEntity.ok(ApiResponse.success(
+                "Success : get my addresses",
+                addressService.getMyAddresses(userId)
+        ));
     }
 
-    // PATCH /users/me/addresses/{addressId}
-    public ResponseEntity<ApiResponse<AddressResponseDTO>> updateAddress(Long userId, Long addressId, AddressUpdateDTO addressUpdateDTO){
-        throw new UnsupportedOperationException("TODO");
+    @PatchMapping(ApiURLNames.updateAddressURL)
+    public ResponseEntity<ApiResponse<AddressResponseDTO>> updateAddress(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long addressId,
+            @RequestBody @Valid AddressUpdateDTO addressUpdateDTO){
+        return ResponseEntity.ok(ApiResponse.success(
+                "Success : update address (" + addressId + ")",
+                addressService.updateAddress(userId, addressId, addressUpdateDTO)
+        ));
     }
 
-    // DELETE /users/me/addresses/{addressId}
-    public void deleteAddress(Long userId, Long addressId){
-        throw new UnsupportedOperationException("TODO");
+    @DeleteMapping(ApiURLNames.deleteAddressURL)
+    public void deleteAddress(@AuthenticationPrincipal Long userId, @PathVariable Long addressId){
+        addressService.deleteAddress(userId, addressId);
     }
 
-    // PATCH /users/me/addresses/{addressId}/default
-    public ResponseEntity<ApiResponse<AddressResponseDTO>> setDefaultAddress(Long userId, Long addressId){
-        throw new UnsupportedOperationException("TODO");
+    @PatchMapping(ApiURLNames.defaultAddressURL)
+    public ResponseEntity<ApiResponse<AddressResponseDTO>> setDefaultAddress(
+            @AuthenticationPrincipal Long userId, @PathVariable Long addressId){
+        return ResponseEntity.ok(ApiResponse.success(
+                "Success : set default address (" + addressId + ")",
+                addressService.setDefaultAddress(userId, addressId)
+        ));
     }
 }
