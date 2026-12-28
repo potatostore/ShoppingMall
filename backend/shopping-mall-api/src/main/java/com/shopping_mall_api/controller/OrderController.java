@@ -33,10 +33,11 @@ public class OrderController {
 
     @PostMapping(ApiURLNames.tossPaymentAuthURL)
     public ResponseEntity<ApiResponse<OrderResponseDTO>> authTossPaymentOrder(
+            @AuthenticationPrincipal Long userId,
             @Valid @RequestBody TossPaymentRequestDTO tossPaymentRequestDTO){
         return ResponseEntity.ok(ApiResponse.success(
                 "Success : paid order with toss",
-                orderService.authTossPayment(tossPaymentRequestDTO)
+                orderService.authTossPayment(userId, tossPaymentRequestDTO)
         ));
     }
 

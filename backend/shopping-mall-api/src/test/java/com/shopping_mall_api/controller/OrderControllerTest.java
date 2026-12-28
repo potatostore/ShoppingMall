@@ -11,6 +11,7 @@ import com.shopping_mall_api.dto.payment.toss.TossPaymentRequestDTO;
 import com.shopping_mall_api.entity.order.OrderStatus;
 import com.shopping_mall_api.global.constant.ApiURLNames;
 import com.shopping_mall_api.global.exception.ErrorCode;
+import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.global.exception.PaymentException;
 import com.shopping_mall_api.service.order.OrderService;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -141,7 +143,12 @@ public class OrderControllerTest {
                 .amount(20260908L)
                 .build();
 
-        when(orderService.authTossPayment(any(TossPaymentRequestDTO.class))).thenReturn(orderResponseDTO);
+        when(orderService.authTossPayment(eq(1L), any(TossPaymentRequestDTO.class))).thenReturn(orderResponseDTO);
+
+        // 로그인한 회원의 id가 서비스로 전달됨
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                1L, null, List.of(new SimpleGrantedAuthority("USER"))
+        ));
 
         mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.tossPaymentAuthURL)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -153,6 +160,28 @@ public class OrderControllerTest {
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].quantity").value(1L))
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].totalOrderItemPrice").value(20260908L))
                 .andExpect(jsonPath("$.data.totalOrderPrice").value(20260908L));
+    }
+
+    @Test
+    void authTossPaymentOrder_otherUsersOrderTest() throws Exception{
+        TossPaymentRequestDTO tossPaymentRequestDTO = TossPaymentRequestDTO.builder()
+                .paymentKey("test-payment-key")
+                .orderId(1L)
+                .amount(1000L)
+                .build();
+
+        when(orderService.authTossPayment(eq(2L), any(TossPaymentRequestDTO.class)))
+                .thenThrow(new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                2L, null, List.of(new SimpleGrantedAuthority("USER"))
+        ));
+
+        mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.tossPaymentAuthURL)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(tossPaymentRequestDTO)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value("error"));
     }
 
     @Test
