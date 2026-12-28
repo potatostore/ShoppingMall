@@ -18,7 +18,7 @@ type OrderItem = {
     totalOrderItemPrice: number;
 };
 
-type OrderStatus = "PENDING" | "PAID" | "FAILED" | "CANCELED" | "EXPIRED";
+type OrderStatus = "PENDING" | "PAYING" | "PAID" | "FAILED" | "CANCELING" | "CANCELED" | "EXPIRED";
 
 type Order = {
     orderId: number;
@@ -30,8 +30,10 @@ type Order = {
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
     PENDING: "결제 대기",
+    PAYING: "결제 확인 중",
     PAID: "결제 완료",
     FAILED: "결제 실패",
+    CANCELING: "환불 처리 중",
     CANCELED: "취소됨",
     EXPIRED: "시간 만료",
 };
@@ -143,7 +145,7 @@ export default async function OrdersPage({
                         <Receipt
                             key={order.orderId}
                             heading="주문 영수증"
-                            badge={STATUS_LABEL[order.orderStatus] ?? order.orderStatus}
+                            badge={STATUS_LABEL[order.orderStatus] ?? "확인 중"}
                             meta={[{ label: "주문 번호", value: String(order.orderUid) }]}
                             items={order.orderItemResponseDTOList.map((item) => {
                                 const fallback = productMap.get(item.productId);
@@ -163,6 +165,13 @@ export default async function OrdersPage({
                                         orderId={order.orderId}
                                         paid={order.orderStatus === "PAID"}
                                     />
+                                )
+                            }
+                            footer={
+                                order.orderStatus === "CANCELING" && (
+                                    <p className="break-keep text-sm text-ink-secondary">
+                                        {"환불을 확인하고 있습니다. 완료되면 '취소됨'으로 바뀝니다."}
+                                    </p>
                                 )
                             }
                         />
