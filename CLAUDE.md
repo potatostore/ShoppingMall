@@ -22,7 +22,7 @@
 ### 구성
 - 사용자는 메인 세션에 백로그를 직접 준다. 일을 나누고 맡기는 것은 메인 세션만 한다. 채널 쪽 Claude 는 백로그·일정 관리만 한다.
 - 메인 세션: 모델은 Opus 5.6 (claude-opus-5-6). 저장소 원본 폴더에서 돌고, 항목을 역할 세션에 맡기고 결과를 모아 보고한다. 제품 코드는 고치지 않는다.
-- 역할 세션은 5개다. 모델은 전부 Sonnet 5.6 (claude-sonnet-5-6), effort 는 high 로 한다. 메인 세션이 헤드리스(claude -p)로 부르고, 역할마다 고정 세션 ID 로 이어 불러 맥락을 쌓는다. 역할을 나누는 목적은 맥락 손실을 줄이고 방향을 일정하게 유지하는 것이다.
+- 역할 세션은 5개다. 모델은 전부 Sonnet 5.6 (claude-sonnet-5-6), effort 는 high 로 한다. 메인 세션이 헤드리스(claude -p)로 부르고, 역할마다 세션 ID 를 기록해 두고 이어 부른다. 이어 부를지 새로 시작할지는 아래 "토큰 절약" 기준을 따른다. 역할을 나누는 목적은 맥락 손실을 줄이고 방향을 일정하게 유지하는 것이다.
 
 | 역할 | 맡는 것 |
 |---|---|
@@ -45,7 +45,7 @@
 
 ### 역할 세션 호출 (메인 세션이 Bash 로 실행)
 - 세션 ID 기록: Drive projects/ShoppingMall/outputs/2026-12-26_역할별-작업-노트/세션-ID.md. 부르기 전에 읽고, 새로 만들면 바로 적는다.
-- 첫 호출은 새 UUID 를 만들어 --session-id 로, 그 뒤로는 --resume 으로 부른다. 반드시 그 역할의 worktree 폴더에서 실행한다.
+- 새로 시작할 때는 새 UUID 를 만들어 --session-id 로, 이어 갈 때는 --resume 으로 부른다. 반드시 그 역할의 worktree 폴더에서 실행한다.
 
 ```bash
 cd .claude/worktrees/<역할> && claude -p --model claude-sonnet-5-6 --effort high \
@@ -53,15 +53,27 @@ cd .claude/worktrees/<역할> && claude -p --model claude-sonnet-5-6 --effort hi
   --permission-mode acceptEdits \
   --add-dir "$HOME/AgentContext/projects/ShoppingMall" "$HOME/Obsidian/Project/ShoppingMall" \
   --output-format json <<'EOF'
-<항목 번호 / 무엇을 / 끝 조건 / 성격 / 참고할 파일>
+<항목 번호 / 무엇을 / 끝 조건 / 성격 / 참고할 파일 / 최종 응답 형식("토큰 절약" 1번)>
 EOF
-# 두 번째부터: --session-id <UUID> --name ... 대신 --resume <UUID> (--model, --effort 는 그대로 적는다)
+# 이어 갈 때: --session-id <UUID> --name ... 대신 --resume <UUID> (--model, --effort 는 그대로 적는다)
 ```
 
 - 백그라운드로 실행하고, 한 번에 한 항목만 보낸다. 같은 세션 ID 를 동시에 두 번 부르지 않는다.
 - --dangerously-skip-permissions 와 bypassPermissions 는 쓰지 않는다. 허용 목록에 없는 명령은 자동으로 거부된다. 필요한 명령이 거부되면 우회하지 말고 사용자에게 알린다.
-- 결과 확인: JSON 의 is_error, result, permission_denials 를 본다. PR 링크와 검증 결과는 gh pr view, gh pr checks 로 직접 확인하고 보고한다.
+- 결과 확인: 출력 JSON 은 파일로 받고, 그중 is_error, result, permission_denials 만 꺼내 본다. PR 링크와 검증 결과는 gh pr view, gh pr checks 로 직접 확인하고 보고한다.
 - 사용자가 직접 물어볼 때: 연구실 PC 터미널에서 그 worktree 폴더로 가 claude --model claude-sonnet-5-6 --effort high --resume <UUID>. 그 세션이 항목을 처리 중일 때는 열지 않는다. 헤드리스 세션은 remote-control 화면에 나오지 않는다.
+
+### 토큰 절약 (메인 세션의 대화를 작게 유지)
+메인 세션은 도구를 한 번 쓰거나 완료 알림에 깨어날 때마다 지금까지의 대화 전체를 다시 읽는다. 그래서 대화에 들어오는 양을 줄이고 자주 비운다.
+
+1. 보고 짧게: 역할 세션의 최종 응답은 끝 조건별 통과 여부, 10줄 이내 요약, 결과 파일 경로나 PR 번호만 쓴다. 자세한 내용은 결과 파일, PR 본문, 역할 노트에 쓴다. 메인 세션은 지시마다 이 형식을 적는다.
+2. 검증 위임: 100줄이 넘는 문서·diff·로그, 이미지, Miro 읽기는 메인 세션이 직접 열지 않고 reviewer 서브에이전트(.claude/agents/reviewer.md, 읽기 전용이고 역할 세션이 아님)에 끝 조건과 위치를 주어 맡기고, 통과 여부와 문제만 받는다. 메인 세션은 gh pr checks 같은 짧은 결과와, reviewer 가 짚은 줄만 sed -n 으로 본다. Miro 에 그리는 일은 사용자가 승인한 항목으로 architect 에 맡긴다.
+3. 자주 비우기 (메인 세션):
+   - 항목이 끝날 때마다 main.md 의 하루 표를, 3~4개 끝날 때마다 handoff.md 까지 최신으로 만든다. 언제 압축되어도 이어 갈 수 있게 하기 위해서다.
+   - 그때 사용자가 대화 중이면 /compact 를 입력해 달라고 한 줄로 부탁한다. /compact 는 사용자만 입력할 수 있다. 사용자가 없으면 기다리지 않고 계속한다. .claude/settings.json 의 autoCompactWindow(20만 토큰)에 가까워지면 자동으로 압축된다.
+   - 압축된 뒤에는 main.md 의 그날 섹션과 돌고 있는 역할 세션부터 확인하고 이어 간다.
+4. 역할 세션 이어 부르기 기준: 같은 항목이거나 앞 항목의 브랜치·문서를 바로 이어 고칠 때만 --resume 한다. 다른 항목이면 역할 노트가 적힌 것을 확인하고 새 UUID 로 시작해 세션-ID.md 를 바꾼다. 첫 지시에는 맥락 파일의 읽는 순서를 적는다.
+5. 다시 맡기기 전에 확인: 결과 파일, 그 worktree 의 git status 와 브랜치, 열린 PR, 아직 돌고 있는지를 먼저 본다. 이미 끝났으면 다시 부르지 않고, 일부만 됐으면 남은 것만 맡긴다.
 
 ### worktree (세션마다 자기 작업 폴더)
 - 위치·이름: 저장소 루트의 .claude/worktrees/<역할> (예: .claude/worktrees/backend). 이 폴더는 .gitignore 에 들어 있다.
