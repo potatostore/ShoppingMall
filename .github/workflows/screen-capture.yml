@@ -1,0 +1,61 @@
+name: screen-capture
+
+# 프론트를 바꾸는 PR 마다 화면 8개를 375px·1440px 로 찍어 artifact(screens)로 올린다. 백엔드는 필요 없다
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/shopping-mall-web/**"
+      - ".github/workflows/screen-capture.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-capture-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend/shopping-mall-web
+
+    steps:
+      - name: Clone ShoppingMall
+        uses: actions/checkout@v4
+
+      - name: Node Set-up
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/shopping-mall-web/package-lock.json
+
+      - name: install dependencies
+        run: npm ci
+
+      - name: install browser
+        run: npx playwright install --with-deps chromium
+
+      - name: install Korean fonts
+        run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: build
+        run: npm run build
+
+      - name: capture screens
+        run: npm run capture
+
+      # 실패해도 올려서 어떤 화면이 깨졌는지 볼 수 있게 한다
+      - name: upload screens
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: frontend/shopping-mall-web/e2e/captures
+          retention-days: 7
+          if-no-files-found: warn
