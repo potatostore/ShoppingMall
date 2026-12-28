@@ -8,7 +8,7 @@ public record AddressUpdateDTO(
         @Size(max = 20, message = "label must be at most 20 characters")
         String label,
 
-        @Pattern(regexp = "(?s).*\\S.*", message = "recipientName must not be blank")
+        @Pattern(regexp = AddressCreateDTO.NOT_BLANK, message = "recipientName must not be blank")
         @Size(max = 50, message = "recipientName must be at most 50 characters")
         String recipientName,
 
@@ -18,7 +18,7 @@ public record AddressUpdateDTO(
         @Pattern(regexp = "[0-9]{5}", message = "zipCode must be 5 digits")
         String zipCode,
 
-        @Pattern(regexp = "(?s).*\\S.*", message = "address1 must not be blank")
+        @Pattern(regexp = AddressCreateDTO.NOT_BLANK, message = "address1 must not be blank")
         @Size(max = 200, message = "address1 must be at most 200 characters")
         String address1,
 
