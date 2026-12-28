@@ -1,0 +1,57 @@
+name: temp cart MySQL check
+
+# [임시] 장바구니 동시 담기를 MySQL 8.0 에서 확인. 임시 브랜치에만 두고 PR 에 넣지 않음
+on:
+  push:
+    branches: [dev/tmp-cart-mysql-check]
+
+permissions:
+  contents: read
+
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          # 이 작업 동안만 존재하는 검사용 DB (root 빈 비밀번호)
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: cart_probe
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      SPRING_DATASOURCE_USERNAME: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: gradle
+      - name: probe on MySQL
+        working-directory: backend/shopping-mall-api
+        run: ./gradlew test --tests '*CartConcurrencyProbeTest'
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/cart_probe?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - name: probe results
+        if: always()
+        run: cat backend/shopping-mall-api/build/probe.txt
+      - name: cart transaction tests on MySQL
+        if: always()
+        working-directory: backend/shopping-mall-api
+        run: |
+          mysql -h 127.0.0.1 -uroot -e "CREATE DATABASE cart_tx"
+          ./gradlew test --rerun-tasks --tests '*CartServiceTransactionTest' || true
+          grep -ho 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' build/test-results/test/*.xml || true
+          grep -h -o 'Added connection com\.[a-zA-Z0-9.]*' build/test-results/test/*.xml | sort | uniq -c || true
+        env:
+          SPRING_TEST_DATABASE_REPLACE: NONE
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/cart_tx?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
