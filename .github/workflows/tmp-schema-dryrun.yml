@@ -1,0 +1,54 @@
+name: TMP schema dry run (do not merge)
+
+on:
+  push:
+    branches: [dev/tmp-schema-dryrun]
+
+permissions:
+  contents: read
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: mall_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: transition on small data
+        run: python3 .github/schema-dryrun/run.py small
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: gradle
+
+      - name: validate entities against draft schema
+        if: always()
+        working-directory: backend/shopping-mall-api
+        run: |
+          mysql -h127.0.0.1 -uroot -e "CREATE DATABASE draft_v3; CREATE DATABASE draft_v10;"
+          ./gradlew test --tests '*DraftValidate*'
+          grep -h "<testsuite " build/test-results/test/*DraftValidate*.xml
+        env:
+          DRAFT_V3_URL: jdbc:mysql://127.0.0.1:3306/draft_v3?useSSL=false&allowPublicKeyRetrieval=true
+          DRAFT_V10_URL: jdbc:mysql://127.0.0.1:3306/draft_v10?useSSL=false&allowPublicKeyRetrieval=true
+
+      - name: transition and EXPLAIN on large data
+        if: always()
+        run: |
+          mysql -h127.0.0.1 -uroot -e "SET GLOBAL innodb_buffer_pool_size = 1073741824;"
+          python3 .github/schema-dryrun/run.py large
