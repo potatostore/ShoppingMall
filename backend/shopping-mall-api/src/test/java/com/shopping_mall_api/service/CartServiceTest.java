@@ -82,7 +82,7 @@ public class CartServiceTest {
 
         ReflectionTestUtils.setField(existProduct, "productId", 1L);
 
-        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(existCart));
+        when(cartRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(existCart));
         when(productRepository.findById(1L)).thenReturn(Optional.of(existProduct));
         when(cartItemRepository.save(any(CartItem.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -98,7 +98,7 @@ public class CartServiceTest {
 
     @Test
     void addCartItemInCart_cartNotFoundExceptionTest(){
-        when(cartRepository.findByUserId(999L)).thenReturn(Optional.empty());
+        when(cartRepository.findByUserIdForUpdate(999L)).thenReturn(Optional.empty());
 
         CartItemCreateDTO cartItemCreateDTO = new CartItemCreateDTO(999L, 1L);
 
@@ -111,7 +111,7 @@ public class CartServiceTest {
                 .userId(1L)
                 .build();
 
-        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(existCart));
+        when(cartRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(existCart));
         when(productRepository.findById(999L)).thenReturn(Optional.empty());
 
         CartItemCreateDTO cartItemCreateDTO = new CartItemCreateDTO(999L, 1L);

@@ -53,7 +53,9 @@ public class CartService {
         CheckConfig.npeCheck(userId, "userId");
         CheckConfig.npeCheck(cartItemCreateDTO, "cartItemCreateDTO");
 
-        Cart cart = cartRepository.findByUserId(userId)
+        // 같은 장바구니의 담기가 겹치면 둘 다 "없는 상품"으로 보고 줄을 따로 만들거나(MySQL에서는 교착) 합계가 덮어써짐
+        // → 장바구니 행을 잠가 차례대로 처리
+        Cart cart = cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.CART_NOT_FOUND));
 
         Product product = productRepository.findById(cartItemCreateDTO.getProductId())
