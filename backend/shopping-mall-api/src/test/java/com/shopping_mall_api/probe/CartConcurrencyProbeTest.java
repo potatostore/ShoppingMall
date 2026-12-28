@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -201,7 +202,8 @@ class CartConcurrencyProbeTest {
         OrderResponseDTO created = order(user, product);
         CountDownLatch cartLocked = new CountDownLatch(1);
         AtomicReference<Future<String>> add = new AtomicReference<>();
-        when(tossClient.confirm(any())).thenAnswer(invocation -> {
+        // when(...)은 앞에서 설정한 answer(barrier 대기)를 실행하므로 doAnswer 로 바꿈
+        doAnswer(invocation -> {
             add.set(pool.submit(() -> {
                 try {
                     tx.executeWithoutResult(status -> {
@@ -221,7 +223,7 @@ class CartConcurrencyProbeTest {
             }));
             cartLocked.await(10, TimeUnit.SECONDS);
             return mock(Payment.class);
-        });
+        }).when(tossClient).confirm(any());
         String payResult;
         try {
             orderService.authTossPayment(new TossPaymentRequestDTO("pk-forced", created.getOrderUid(), created.getTotalOrderPrice()));
