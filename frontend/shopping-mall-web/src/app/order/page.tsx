@@ -200,7 +200,7 @@ export default function OrderPage() {
                     <div className="space-y-8">
                         <section>
                             <h2 className="mb-4 text-xs text-ink-muted">
-                                ORDER ITEMS ({receiptLines.length})
+                                주문 상품 ({receiptLines.length})
                             </h2>
                             <ul className="divide-y divide-line border-y border-line">
                                 {receiptLines.map((line) => (

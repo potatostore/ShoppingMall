@@ -23,6 +23,7 @@ type OrderStatus = "PENDING" | "PAYING" | "PAID" | "FAILED" | "CANCELING" | "CAN
 type Order = {
     orderId: number;
     orderUid: number;
+    createdAt?: string | null;
     orderItemResponseDTOList: OrderItem[];
     totalOrderPrice: number;
     orderStatus: OrderStatus;
@@ -43,6 +44,12 @@ type Product = {
     name: string;
     price: number;
 };
+
+// createdAt 은 시간대 없는 서버 시각이라 Date 로 바꾸지 않고 날짜 글자만 쓴다.
+// 서버 시간대 설정에 따라 9시간 어긋날 수 있어 시각은 보여 주지 않는다
+function formatOrderDate(createdAt?: string | null) {
+    return createdAt ? `${createdAt.slice(0, 10).replaceAll("-", ". ")}.` : undefined;
+}
 
 async function getMyOrders(): Promise<{ status: number; orders: Order[] | null }> {
     const cookieStore = await cookies();
@@ -157,6 +164,7 @@ export default async function OrdersPage({
                                     lineTotal: item.totalOrderItemPrice,
                                 };
                             })}
+                            orderDate={formatOrderDate(order.createdAt)}
                             totalLabel="총 결제 금액"
                             totalPrice={order.totalOrderPrice}
                             headerAction={

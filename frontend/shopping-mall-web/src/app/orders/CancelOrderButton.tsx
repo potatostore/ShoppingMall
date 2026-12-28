@@ -37,7 +37,8 @@ export default function CancelOrderButton({ orderId, paid }: { orderId: number; 
     };
 
     return (
-        <div className="flex flex-col items-end gap-1.5">
+        // 옆의 주문 정보가 길어도 버튼 글자가 세로로 쪼개지지 않게 한다
+        <div className="flex flex-col items-end gap-1.5 [&_button]:whitespace-nowrap">
             {confirming ? (
                 <div className="flex items-center gap-1.5">
                     <Button variant="danger" size="sm" onClick={handleCancel} disabled={submitting}>

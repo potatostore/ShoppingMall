@@ -75,7 +75,7 @@ export default async function ProductDetailPage({
 
                 <div className="md:sticky md:top-24 md:self-start">
                     <p className="text-xs text-ink-muted">
-                        NO. {String(product.productId).padStart(4, "0")}
+                        상품 번호 {String(product.productId).padStart(4, "0")}
                     </p>
                     <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                         {product.name}

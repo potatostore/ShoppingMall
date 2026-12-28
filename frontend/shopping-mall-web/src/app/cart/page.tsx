@@ -199,7 +199,7 @@ export default function CartPage() {
             actions={
                 items.length > 0 && (
                     <span className="text-xs tabular-nums text-ink-muted">
-                        {selectedItems.length} / {items.length} SELECTED
+                        {selectedItems.length} / {items.length}개 선택
                     </span>
                 )
             }

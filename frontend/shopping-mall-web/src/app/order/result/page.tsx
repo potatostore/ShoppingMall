@@ -113,8 +113,8 @@ function OrderResultContent() {
                         />
                     ) : (
                         <div className="border border-line-strong bg-background p-6 text-xs text-ink-secondary">
-                            <p>ORDER NO. {orderId}</p>
-                            {amount && <p className="mt-1">AMOUNT {Number(amount).toLocaleString("ko-KR")}원</p>}
+                            <p>주문 번호 {orderId}</p>
+                            {amount && <p className="mt-1">결제 금액 {Number(amount).toLocaleString("ko-KR")}원</p>}
                         </div>
                     )}
 
