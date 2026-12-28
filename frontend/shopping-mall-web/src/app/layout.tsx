@@ -36,10 +36,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
-      <body
-        className={`${ibmPlexSansKr.variable} ${notoSerifKr.variable} ${bodoniModa.variable} min-h-screen bg-background text-foreground antialiased`}
-      >
+    // 글꼴 변수는 <html> 에 둔다. --font-sans 는 :root 에서 계산되므로 <body> 에 두면 값이 무효가 된다
+    <html lang="ko" className={`${ibmPlexSansKr.variable} ${notoSerifKr.variable} ${bodoniModa.variable}`}>
+      <body className="min-h-screen bg-background text-foreground antialiased">
         <HeaderGate>
           <Header />
         </HeaderGate>
