@@ -194,7 +194,7 @@ public class OrderServiceTest {
                 20260901L
         );
 
-        TossResponse tossResponse = mock(Payment.class);
+        TossResponse tossResponse = paymentOfAmount(20260901L);
 
         OrderItem orderItem = OrderItem.builder()
                 .productId(1L)
@@ -243,8 +243,9 @@ public class OrderServiceTest {
 
         TossPaymentRequestDTO tossPaymentRequestDTO = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
 
+        Payment approved = paymentOfAmount(1000L);
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
-        when(tossClient.confirm(tossPaymentRequestDTO)).thenReturn(mock(Payment.class));
+        when(tossClient.confirm(tossPaymentRequestDTO)).thenReturn(approved);
         when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(cart));
 
         orderService.authTossPayment(1L, tossPaymentRequestDTO);
@@ -293,6 +294,7 @@ public class OrderServiceTest {
         TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
         Payment done = tossPayment("DONE");
         when(done.paymentKey()).thenReturn("pk-1");
+        when(done.totalAmount()).thenReturn(1000L);
 
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         when(tossClient.confirm(request)).thenThrow(new ResourceAccessException("Read timed out"));
@@ -367,6 +369,7 @@ public class OrderServiceTest {
         TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 1000L);
         Payment done = tossPayment("DONE");
         when(done.paymentKey()).thenReturn("toss-test-payment-key");
+        when(done.totalAmount()).thenReturn(1000L);
 
         when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
         // 첫 시도: 토스에서는 승인됐지만 응답도 조회 결과도 받지 못함 → 두 번째 시도: 이미 처리된 결제
@@ -434,6 +437,195 @@ public class OrderServiceTest {
         verify(tossClient, never()).getPaymentByOrderId(any());
     }
 
+    // 주문 금액은 3000인데 토스에는 다른 금액이 결제된 상황 (첫 승인 결과를 못 받은 뒤 수량을 늘린 경우)
+    private Order orderOf3000(){
+        Order order = Order.builder()
+                .user(createUser())
+                .orderItemList(List.of(new OrderItem(1L, 1000L, 3L)))
+                .orderStatus(OrderStatus.PENDING)
+                .build();
+        ReflectionTestUtils.setField(order, "orderId", 1L);
+
+        return order;
+    }
+
+    private Payment paymentOfAmount(Long totalAmount){
+        Payment payment = mock(Payment.class);
+        lenient().when(payment.status()).thenReturn("DONE");
+        lenient().when(payment.paymentKey()).thenReturn("toss-test-payment-key");
+        lenient().when(payment.totalAmount()).thenReturn(totalAmount);
+        return payment;
+    }
+
+    // PAID로 바꾸지 않고, 재고·장바구니를 건드리지 않은 채 PAYING에 둠
+    private void assertHeldForAmountMismatch(Order order){
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+        assertThat(order.getPaymentKey()).isNull();
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+        verify(cartRepository, never()).findByUserId(any());
+    }
+
+    private void assertApprovalRejectedForAmount(TossPaymentRequestDTO request, Order order){
+        UnmatchedPriceException e = assertThrows(UnmatchedPriceException.class,
+                () -> orderService.authTossPayment(1L, request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_PRICE_UNMATCHED);
+        assertHeldForAmountMismatch(order);
+    }
+
+    @Test
+    void authTossPayment_lookupAmountDiffersAfterNoResponse_doesNotCompleteTest(){
+        Order existOrder = orderOf3000();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 3000L);
+        Payment done = paymentOfAmount(1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenThrow(new ResourceAccessException("Read timed out"));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+
+        assertApprovalRejectedForAmount(request, existOrder);
+    }
+
+    @Test
+    void authTossPayment_lookupAmountDiffersAfterAlreadyProcessed_doesNotCompleteTest(){
+        Order existOrder = orderOf3000();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 3000L);
+        Payment done = paymentOfAmount(1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenReturn(alreadyProcessed());
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+
+        assertApprovalRejectedForAmount(request, existOrder);
+    }
+
+    @Test
+    void authTossPayment_confirmResponseAmountDiffers_doesNotCompleteTest(){
+        Order existOrder = orderOf3000();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 3000L);
+        Payment approved = paymentOfAmount(1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenReturn(approved);
+
+        assertApprovalRejectedForAmount(request, existOrder);
+    }
+
+    @Test
+    void authTossPayment_confirmResponseWithoutAmount_doesNotCompleteTest(){
+        Order existOrder = orderOf3000();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 3000L);
+        Payment approved = paymentOfAmount(null);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.confirm(request)).thenReturn(approved);
+
+        assertApprovalRejectedForAmount(request, existOrder);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void expireIfStale_amountDiffers_keepsPayingAndLogsOnceTest(CapturedOutput output){
+        Order existOrder = orderOf3000();
+        Payment done = paymentOfAmount(1000L);
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+
+        // 스케줄러는 1분마다 같은 주문을 다시 봄
+        orderService.expireIfStale(1L);
+        orderService.expireIfStale(1L);
+
+        assertHeldForAmountMismatch(existOrder);
+        assertThat(output.getAll().lines().filter(line -> line.contains("Toss paid amount differs")))
+                .singleElement()
+                .satisfies(line -> assertThat(line).contains("ERROR", "orderId=1", "orderUid=" + existOrder.getOrderUid(),
+                        "paidAmount=1000", "orderAmount=3000", "***nt-key"));
+        assertThat(output.getAll()).doesNotContain("toss-test-payment-key");
+    }
+
+    // 승인 요청이 진행 중일 때 스케줄러가 금액 불일치를 발견 → 뒤늦게 온 거절·불명 결과로 FAILED·PENDING이 되면 안 됨
+    @Test
+    void authTossPayment_rejectedAfterSchedulerFoundAmountMismatch_keepsPayingTest(){
+        Order existOrder = orderOf3000();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 3000L);
+        Payment done = paymentOfAmount(1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done);
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            return new TossError("REJECT_CARD_PAYMENT", "한도초과 혹은 잔액부족으로 결제에 실패했습니다.");
+        });
+
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_FAILED);
+        assertHeldForAmountMismatch(existOrder);
+    }
+
+    @Test
+    void authTossPayment_uncertainAfterSchedulerFoundAmountMismatch_keepsPayingTest(){
+        Order existOrder = orderOf3000();
+        TossPaymentRequestDTO request = new TossPaymentRequestDTO("toss-test-payment-key", 1L, 3000L);
+        Payment done = paymentOfAmount(1000L);
+
+        when(orderRepository.findByOrderUidForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid()))
+                .thenReturn(done)
+                .thenThrow(new ResourceAccessException("Connect timed out"));
+        when(tossClient.confirm(request)).thenAnswer(invocation -> {
+            orderService.expireIfStale(1L);
+            throw new ResourceAccessException("Read timed out");
+        });
+
+        PaymentException e = assertThrows(PaymentException.class, () -> orderService.authTossPayment(1L, request));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
+        assertHeldForAmountMismatch(existOrder);
+    }
+
+    // 사람이 토스에서 환불한 뒤에는 스케줄러가 CANCELED를 조회해 만료 + 재고 복구
+    @Test
+    void expireIfStale_heldOrderRefundedAtToss_expiresAndRestoresStockTest(){
+        Order existOrder = orderOf3000();
+        Payment done = paymentOfAmount(1000L);
+        Payment refunded = tossPayment("CANCELED");
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(done, refunded);
+
+        orderService.expireIfStale(1L);
+        assertHeldForAmountMismatch(existOrder);
+
+        orderService.expireIfStale(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.EXPIRED);
+        verify(productRepository, times(1)).increaseStock(1L, 3L);
+    }
+
+    // 부분 취소는 전액 환불이 아니므로 자동으로 풀지 않음
+    @Test
+    void expireIfStale_heldOrderPartiallyRefundedAtToss_keepsPayingTest(){
+        Order existOrder = orderOf3000();
+        existOrder.startPayment();
+        Payment partiallyRefunded = tossPayment("PARTIAL_CANCELED");
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
+        when(tossClient.getPaymentByOrderId(existOrder.getOrderUid())).thenReturn(partiallyRefunded);
+
+        orderService.expireIfStale(1L);
+
+        assertThat(existOrder.getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+        verify(productRepository, never()).increaseStock(anyLong(), anyLong());
+    }
+
     @Test
     void authTossPayment_alreadyPaidOrderTest(){
         Order existOrder = Order.builder()
@@ -470,6 +662,7 @@ public class OrderServiceTest {
     private Payment donePayment(String paymentKey){
         Payment payment = tossPayment("DONE");
         when(payment.paymentKey()).thenReturn(paymentKey);
+        when(payment.totalAmount()).thenReturn(1000L);
         return payment;
     }
 
@@ -1110,6 +1303,7 @@ public class OrderServiceTest {
         Order existOrder = pendingOrder();
         Payment done = tossPayment("DONE");
         when(done.paymentKey()).thenReturn("pk-late");
+        when(done.totalAmount()).thenReturn(1000L);
 
         when(orderRepository.findById(1L)).thenReturn(Optional.of(existOrder));
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existOrder));
