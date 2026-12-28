@@ -106,7 +106,7 @@ export default function ProductPage() {
             actions={
                 productPage && (
                     <span className="text-xs tabular-nums text-ink-muted">
-                        {productPage.totalElements.toLocaleString("ko-KR")} ITEMS
+                        총 {productPage.totalElements.toLocaleString("ko-KR")}개
                     </span>
                 )
             }
@@ -231,7 +231,7 @@ export default function ProductPage() {
                                         className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
                                     />
                                     <span className="absolute bottom-2.5 left-2.5 bg-background/90 px-2 py-0.5 text-xs text-ink">
-                                        NO.{String(product.productId).padStart(2, "0")}
+                                        상품 번호 {String(product.productId).padStart(2, "0")}
                                     </span>
                                     {soldOut && (
                                         <span className="absolute left-2.5 top-2.5 border border-ink bg-ink px-2 py-0.5 text-xs text-on-ink">

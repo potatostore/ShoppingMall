@@ -12,6 +12,7 @@ type ReceiptProps = {
     heading: string;
     badge?: string;
     meta?: { label: string; value: string }[];
+    orderDate?: string;
     items: ReceiptLine[];
     totalLabel?: string;
     totalPrice: number;
@@ -23,6 +24,7 @@ export default function Receipt({
     heading,
     badge,
     meta = [],
+    orderDate,
     items,
     totalLabel = "합계",
     totalPrice,
@@ -51,6 +53,12 @@ export default function Receipt({
                                     <dd className="tabular-nums text-ink">{entry.value}</dd>
                                 </div>
                             ))}
+                            {orderDate && (
+                                <div className="flex items-center gap-1.5">
+                                    <dt className="text-ink-muted">주문일</dt>
+                                    <dd className="tabular-nums text-ink">{orderDate}</dd>
+                                </div>
+                            )}
                         </dl>
                     )}
                 </div>
