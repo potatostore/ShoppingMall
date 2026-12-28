@@ -23,6 +23,7 @@ import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.global.exception.OutOfStockException;
 import com.shopping_mall_api.global.exception.PaymentException;
 import com.shopping_mall_api.global.exception.UnmatchedPriceException;
+import com.shopping_mall_api.repository.address.AddressRepository;
 import com.shopping_mall_api.repository.cart.CartRepository;
 import com.shopping_mall_api.repository.order.OrderRepository;
 import com.shopping_mall_api.repository.product.ProductRepository;
@@ -59,6 +60,7 @@ public class OrderServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private ProductRepository productRepository;
     @Mock private CartRepository cartRepository;
+    @Mock private AddressRepository addressRepository;
     @Mock private TossClient tossClient;
     @Spy private TransactionOperations transactionOperations = TransactionOperations.withoutTransaction();
 
@@ -97,7 +99,7 @@ public class OrderServiceTest {
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(2L).build(),
                 OrderItemCreateDTO.builder().productId(2L).quantity(1L).build()
-        ));
+        ), null, null);
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
         when(productRepository.findAllById(any())).thenReturn(List.of(
@@ -124,7 +126,7 @@ public class OrderServiceTest {
     void createOrder_regeneratesOrderUidOnCollisionTest(){
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(1L).build()
-        ));
+        ), null, null);
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
         when(productRepository.findAllById(any())).thenReturn(List.of(createProduct(1L, 1000L)));
@@ -143,7 +145,7 @@ public class OrderServiceTest {
     void createOrder_outOfStockExceptionTest(){
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(5L).build()
-        ));
+        ), null, null);
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
         when(productRepository.findAllById(any())).thenReturn(List.of(createProduct(1L, 1000L)));
@@ -158,7 +160,7 @@ public class OrderServiceTest {
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(1L).build(),
                 OrderItemCreateDTO.builder().productId(1L).quantity(2L).build()
-        ));
+        ), null, null);
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
         when(productRepository.findAllById(any())).thenReturn(List.of(createProduct(1L, 1000L)));
@@ -175,12 +177,30 @@ public class OrderServiceTest {
     void createOrder_productNotFoundExceptionTest(){
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(999L).quantity(1L).build()
-        ));
+        ), null, null);
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
         when(productRepository.findAllById(any())).thenReturn(List.of());
 
         assertThrows(NotFoundException.class, () -> orderService.createOrder(1L, orderCreateDTO));
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    // 남의 배송지 id나 지운 배송지면 404이고 재고를 건드리지 않음
+    @Test
+    void createOrder_addressNotMineTest(){
+        OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
+                OrderItemCreateDTO.builder().productId(1L).quantity(1L).build()
+        ), 7L, "문 앞");
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+        when(addressRepository.findByAddressIdAndUser_UserId(7L, 1L)).thenReturn(Optional.empty());
+
+        NotFoundException e = assertThrows(NotFoundException.class,
+                () -> orderService.createOrder(1L, orderCreateDTO));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ADDRESS_NOT_FOUND);
+        verifyNoInteractions(productRepository);
         verify(orderRepository, never()).save(any(Order.class));
     }
 

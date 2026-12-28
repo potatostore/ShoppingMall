@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shopping_mall_api.dto.order.OrderCreateDTO;
 import com.shopping_mall_api.dto.order.OrderResponseDTO;
 import com.shopping_mall_api.dto.order.OrderUpdateDTO;
+import com.shopping_mall_api.dto.order.ShippingInfoResponseDTO;
 import com.shopping_mall_api.dto.order.orderItem.OrderItemCreateDTO;
 import com.shopping_mall_api.dto.order.orderItem.OrderItemResponseDTO;
 import com.shopping_mall_api.dto.order.orderItem.OrderItemUpdateDTO;
@@ -14,6 +15,7 @@ import com.shopping_mall_api.global.exception.ErrorCode;
 import com.shopping_mall_api.global.exception.PaymentException;
 import com.shopping_mall_api.service.order.OrderService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -28,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -73,7 +76,8 @@ public class OrderControllerTest {
                 List.of(orderItemResponseDTO),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         when(orderService.createOrder(any(Long.class), any(OrderCreateDTO.class))).thenReturn(orderResponseDTO);
@@ -93,6 +97,53 @@ public class OrderControllerTest {
                 .andExpect(jsonPath("$.data.createdAt").value("2026-09-08T12:00:00"));
     }
 
+    // 화면(PR #46)이 보내는 모양 그대로: addressId, deliveryRequest → 응답 shippingInfo
+    @Test
+    void createOrder_passesAddressAndReturnsShippingInfo() throws Exception{
+        ShippingInfoResponseDTO shippingInfo = new ShippingInfoResponseDTO(
+                "홍길동", "01000000000", "00000", "테스트로 1", null, "문 앞");
+        when(orderService.createOrder(eq(1L), any(OrderCreateDTO.class))).thenReturn(new OrderResponseDTO(
+                1L, 1L, List.of(), 1000L, OrderStatus.PENDING, LocalDateTime.of(2026, 9, 8, 12, 0), shippingInfo));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                1L, null, List.of(new SimpleGrantedAuthority("USER"))
+        ));
+
+        try {
+            mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"orderItemCreateDTOList":[{"productId":1,"quantity":1}],"addressId":7,"deliveryRequest":"문 앞"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.shippingInfo.recipientName").value("홍길동"))
+                    .andExpect(jsonPath("$.data.shippingInfo.phoneNumber").value("01000000000"))
+                    .andExpect(jsonPath("$.data.shippingInfo.zipCode").value("00000"))
+                    .andExpect(jsonPath("$.data.shippingInfo.address1").value("테스트로 1"))
+                    .andExpect(jsonPath("$.data.shippingInfo.address2").value((Object) null))
+                    .andExpect(jsonPath("$.data.shippingInfo.deliveryRequest").value("문 앞"));
+
+            ArgumentCaptor<OrderCreateDTO> captor = ArgumentCaptor.forClass(OrderCreateDTO.class);
+            verify(orderService).createOrder(eq(1L), captor.capture());
+            assertThat(captor.getValue().getAddressId()).isEqualTo(7L);
+            assertThat(captor.getValue().getDeliveryRequest()).isEqualTo("문 앞");
+            assertThat(shippingInfo.toString()).doesNotContain("홍길동", "01000000000", "테스트로");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void createOrder_tooLongDeliveryRequest_returns400() throws Exception{
+        mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderItemCreateDTOList\":[{\"productId\":1,\"quantity\":1}],\"deliveryRequest\":\""
+                                + "a".repeat(101) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("deliveryRequest must be at most 100 characters"));
+
+        verifyNoInteractions(orderService);
+    }
+
     @Test
     void createOrder_EmptyOrderItemListTest() throws Exception{
         OrderResponseDTO orderResponseDTO = new OrderResponseDTO(
@@ -101,7 +152,8 @@ public class OrderControllerTest {
                 List.of(),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
@@ -132,7 +184,8 @@ public class OrderControllerTest {
                 List.of(orderItemResponseDTO),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         TossPaymentRequestDTO tossPaymentRequestDTO = TossPaymentRequestDTO.builder()
@@ -191,7 +244,8 @@ public class OrderControllerTest {
                 List.of(orderItemResponseDTO),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         when(orderService.getOrders()).thenReturn(List.of(orderResponseDTO));
@@ -229,7 +283,8 @@ public class OrderControllerTest {
                 List.of(orderItemResponseDTO),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         when(orderService.getOrdersWithUserId(any(Long.class))).thenReturn(List.of(orderResponseDTO));
@@ -270,7 +325,8 @@ public class OrderControllerTest {
                 List.of(orderItemResponseDTO),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         when(orderService.getOrderWithUserId(userId, orderId)).thenReturn(orderResponseDTO);
@@ -311,7 +367,8 @@ public class OrderControllerTest {
                 List.of(orderItemResponseDTO),
                 20260908L,
                 OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0)
+                LocalDateTime.of(2026, 9, 8, 12, 0),
+                null
         );
 
         OrderItemUpdateDTO orderItemUpdateDTO = OrderItemUpdateDTO.builder()
@@ -379,7 +436,7 @@ public class OrderControllerTest {
                 userId, null, List.of(new SimpleGrantedAuthority("USER"))
         );
 
-        OrderResponseDTO canceled = new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED, LocalDateTime.of(2026, 9, 8, 12, 0));
+        OrderResponseDTO canceled = new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED, LocalDateTime.of(2026, 9, 8, 12, 0), null);
 
         when(orderService.cancelOrder(1L, 1L, "단순 변심")).thenReturn(canceled);
 
@@ -405,7 +462,7 @@ public class OrderControllerTest {
         );
 
         when(orderService.cancelOrder(1L, 1L, null))
-                .thenReturn(new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED, LocalDateTime.of(2026, 9, 8, 12, 0)));
+                .thenReturn(new OrderResponseDTO(1L, 1L, List.of(), 20260908L, OrderStatus.CANCELED, LocalDateTime.of(2026, 9, 8, 12, 0), null));
 
         SecurityContextHolder.getContext().setAuthentication(auth);
 
