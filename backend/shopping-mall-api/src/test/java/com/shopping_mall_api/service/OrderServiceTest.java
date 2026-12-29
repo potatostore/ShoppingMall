@@ -46,6 +46,7 @@ import org.springframework.web.client.ResourceAccessException;
 import java.net.SocketTimeoutException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -1009,7 +1010,7 @@ public class OrderServiceTest {
         OrderResponseDTO result = resultList.getFirst();
         
         assertThat(result.getTotalOrderPrice()).isEqualTo(20260901L);
-        assertThat(result.getCreatedAt()).isEqualTo(orderedAt);
+        assertThat(result.getCreatedAt()).isEqualTo(orderedAt.toInstant(ZoneOffset.UTC));
         assertThat(result.getOrderItemResponseDTOList().getFirst().getCurOrderItemPrice()).isEqualTo(20260901L);
         assertThat(result.getOrderItemResponseDTOList().getFirst().getTotalOrderItemPrice()).isEqualTo(20260901L);
         assertThat(result.getOrderItemResponseDTOList().getFirst().getQuantity()).isEqualTo(1L);

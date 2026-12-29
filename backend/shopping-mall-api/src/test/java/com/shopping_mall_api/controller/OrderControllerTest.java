@@ -96,7 +96,7 @@ public class OrderControllerTest {
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].quantity").value(1L))
                 .andExpect(jsonPath("$.data.orderItemResponseDTOList[0].totalOrderItemPrice").value(20260908L))
                 .andExpect(jsonPath("$.data.totalOrderPrice").value(20260908L))
-                .andExpect(jsonPath("$.data.createdAt").value("2026-09-08T12:00:00"));
+                .andExpect(jsonPath("$.data.createdAt").value("2026-09-08T12:00:00Z"));
     }
 
     // 화면(PR #46)이 보내는 모양 그대로: addressId, deliveryRequest → 응답 shippingInfo

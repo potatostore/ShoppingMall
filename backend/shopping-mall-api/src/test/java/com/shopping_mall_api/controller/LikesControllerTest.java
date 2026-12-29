@@ -79,7 +79,8 @@ class LikesControllerTest {
         mockMvc.perform(get(ApiURLNames.myLikesURL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].productId").value(7))
-                .andExpect(jsonPath("$.data[0].name").value("감자"));
+                .andExpect(jsonPath("$.data[0].name").value("감자"))
+                .andExpect(jsonPath("$.data[0].likedAt").value("2026-11-02T12:00:00Z"));
     }
 
     @Test
