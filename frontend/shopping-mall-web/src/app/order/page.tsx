@@ -1,13 +1,12 @@
 'use client';
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
 import { MESSAGES, logServerMessage } from "@/lib/messages";
-import Button from "../components/ui/Button";
+import { getProductEditorialImage } from "../components/magazine/content";
 import EmptyState from "../components/ui/EmptyState";
-import PageShell from "../components/ui/PageShell";
-import Receipt from "../components/ui/Receipt";
 import StatusBanner from "../components/ui/StatusBanner";
 import AddressSection from "./AddressSection";
 import { useAddressBook } from "./useAddressBook";
@@ -144,7 +143,11 @@ export default function OrderPage() {
             const response = await authFetch(orderApiUrl, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ orderItemCreateDTOList, addressId, deliveryRequest: addressBook.deliveryRequest }),
+                body: JSON.stringify({
+                    orderItemCreateDTOList,
+                    addressId,
+                    deliveryRequest: addressBook.deliveryRequest,
+                }),
             });
 
             if (response.status === 401) {
@@ -195,124 +198,111 @@ export default function OrderPage() {
     };
 
     return (
-        <PageShell
-            eyebrow="주문"
-            title="주문 · 결제"
-            actions={
-                <Link href="/cart" className="inline-flex min-h-11 items-center text-sm text-ink-secondary underline underline-offset-4 hover:text-ink">
-                    장바구니로 돌아가기
+        <main className="mx-auto w-full max-w-3xl px-5 pb-16 pt-3 sm:px-8 sm:pt-8">
+            <header className="relative flex min-h-11 items-center justify-between">
+                <Link
+                    href="/cart"
+                    className="-ml-2.5 inline-flex h-11 min-w-11 items-center px-2.5 text-sm text-ink underline-offset-4 hover:underline"
+                >
+                    뒤로
                 </Link>
-            }
-        >
+                <h1 className="pointer-events-none absolute inset-x-12 text-center font-display text-2xl font-normal leading-[1.15] text-ink">
+                    주문서
+                </h1>
+                <div className="w-11" aria-hidden="true" />
+            </header>
+
             {loading ? (
-                <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-                    <div className="h-64 animate-pulse border border-line bg-surface" />
-                    <div className="h-80 animate-pulse border border-line bg-surface" />
+                <div className="mt-6 space-y-6">
+                    <div className="h-24 animate-pulse bg-surface" />
+                    <div className="h-44 animate-pulse bg-surface" />
+                    <div className="h-32 animate-pulse bg-surface" />
                 </div>
             ) : loadError ? (
-                <EmptyState
-                    title={loadError}
-                    actionHref="/cart"
-                    actionLabel="장바구니로 이동"
-                />
+                <div className="mt-6">
+                    <EmptyState
+                        title={loadError}
+                        actionHref="/cart"
+                        actionLabel="장바구니로 이동"
+                    />
+                </div>
             ) : (
-                <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-                    <div className="min-w-0 space-y-8">
-                        <AddressSection book={addressBook} />
-
-                        <section>
-                            <h2 className="mb-4 text-xs text-ink-muted">
-                                주문 상품 ({receiptLines.length})
-                            </h2>
-                            <ul className="divide-y divide-line border-y border-line">
-                                {receiptLines.map((line) => (
-                                    <li key={line.id} className="flex items-center justify-between gap-4 py-4">
-                                        <div className="flex min-w-0 items-center gap-4">
-                                            <div className="flex h-14 w-12 shrink-0 items-center justify-center border border-line bg-surface text-base text-ink-muted">
-                                                {line.name.slice(0, 1)}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="truncate text-sm font-medium text-ink">{line.name}</p>
-                                                <p className="mt-0.5 text-xs tabular-nums text-ink-secondary">
-                                                    {line.unitPrice.toLocaleString("ko-KR")}원 × {line.quantity}개
-                                                </p>
-                                            </div>
+                <div className="mt-4">
+                    <section aria-label="주문 상품">
+                        <ul className="divide-y divide-line">
+                            {receiptLines.map((line) => {
+                                const imageSrc = getProductEditorialImage(line.id);
+                                return (
+                                    <li key={line.id} className="flex items-center gap-3.5 py-2.5">
+                                        <div className="relative h-[72px] w-[60px] shrink-0 overflow-hidden bg-surface">
+                                            <Image
+                                                src={imageSrc}
+                                                alt={line.name}
+                                                fill
+                                                unoptimized={imageSrc.endsWith(".svg")}
+                                                sizes="60px"
+                                                className="object-cover object-top"
+                                            />
                                         </div>
-                                        <p className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-display text-xl font-normal leading-[26px] text-ink">
+                                                {line.name}
+                                            </p>
+                                            <p className="mt-0.5 text-[13px] leading-5 tabular-nums text-ink-secondary">
+                                                {line.quantity}개
+                                            </p>
+                                        </div>
+                                        <p className="shrink-0 text-[15px] font-medium leading-[22px] tabular-nums text-ink">
                                             {line.lineTotal.toLocaleString("ko-KR")}원
                                         </p>
                                     </li>
-                                ))}
-                            </ul>
-                        </section>
+                                );
+                            })}
+                        </ul>
+                    </section>
 
-                        <section>
-                            <h2 className="mb-4 text-xs text-ink-muted">
-                                결제 수단
-                            </h2>
-                            <div className="grid gap-3 sm:grid-cols-3">
-                                <button
-                                    type="button"
-                                    onClick={handlePayWithToss}
-                                    disabled={processing || !sdkReady || Boolean(addressBook.blockedReason)}
-                                    className="flex h-14 cursor-pointer flex-col items-center justify-center border border-ink bg-ink text-on-ink transition-colors hover:bg-ink/85 disabled:cursor-not-allowed disabled:opacity-45"
-                                >
-                                    <span className="text-sm font-medium">
-                                        {processing ? "처리 중..." : "토스페이먼츠"}
-                                    </span>
-                                    <span className="text-xs text-on-ink/70">신용·체크카드</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled
-                                    className="flex h-14 flex-col items-center justify-center border border-line bg-surface text-ink-muted"
-                                >
-                                    <span className="text-sm font-medium">카카오페이</span>
-                                    <span className="text-xs">준비 중</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled
-                                    className="flex h-14 flex-col items-center justify-center border border-line bg-surface text-ink-muted"
-                                >
-                                    <span className="text-sm font-medium">네이버페이</span>
-                                    <span className="text-xs">준비 중</span>
-                                </button>
-                            </div>
-                        </section>
-
-                        {actionError && <StatusBanner tone="error">{actionError}</StatusBanner>}
+                    <div className="mt-8">
+                        <AddressSection book={addressBook} />
                     </div>
 
-                    <aside className="lg:sticky lg:top-24 lg:self-start">
-                        <Receipt
-                            heading="주문서"
-                            badge="결제 예정"
-                            meta={[{ label: "상품 수", value: `${receiptLines.length}건` }]}
-                            items={receiptLines}
-                            totalLabel="결제 예정 금액"
-                            totalPrice={totalPrice}
-                            footer={
-                                <Button
-                                    variant="primary"
-                                    size="lg"
-                                    fullWidth
-                                    onClick={handlePayWithToss}
-                                    disabled={processing || !sdkReady || Boolean(addressBook.blockedReason)}
-                                >
-                                    {processing
-                                        ? "결제 화면을 여는 중..."
-                                        : addressBook.blockedReason
-                                          ? addressBook.blockedReason
-                                          : !sdkReady
-                                          ? "결제 화면을 준비하는 중..."
-                                          : `${totalPrice.toLocaleString("ko-KR")}원 결제하기`}
-                                </Button>
-                            }
-                        />
-                    </aside>
+                    {actionError && (
+                        <div className="mt-6">
+                            <StatusBanner tone="error">{actionError}</StatusBanner>
+                        </div>
+                    )}
+
+                    <section aria-label="결제 금액" className="mt-10 border-t border-dashed border-ink pt-5">
+                        <div className="flex items-center justify-between gap-4">
+                            <p className="shrink-0 text-[13px] leading-5 text-ink">
+                                결제 금액
+                                <span className="block text-ink-secondary">배송비 무료</span>
+                            </p>
+                            <p className="font-display text-4xl font-normal leading-[1.2] tabular-nums text-ink sm:text-[44px]">
+                                {totalPrice.toLocaleString("ko-KR")}원
+                            </p>
+                        </div>
+
+                        <p className="mt-4 text-xs leading-[18px] text-ink-secondary">
+                            토스페이먼츠 · 신용·체크카드
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={handlePayWithToss}
+                            disabled={processing || !sdkReady || Boolean(addressBook.blockedReason)}
+                            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center bg-ink text-base font-medium text-on-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-muted"
+                        >
+                            {processing
+                                ? "결제 화면을 여는 중..."
+                                : addressBook.blockedReason
+                                  ? addressBook.blockedReason
+                                  : !sdkReady
+                                    ? "결제 화면을 준비하는 중..."
+                                    : `${totalPrice.toLocaleString("ko-KR")}원 결제하기`}
+                        </button>
+                    </section>
                 </div>
             )}
-        </PageShell>
+        </main>
     );
 }
