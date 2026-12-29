@@ -1,13 +1,13 @@
 'use client';
 
+import Image from "next/image";
 import Link from "next/link";
-import { MESSAGES } from "@/lib/messages";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
-import Button from "../components/ui/Button";
+import { MESSAGES } from "@/lib/messages";
+import { getProductEditorialImage } from "../components/magazine/content";
 import EmptyState from "../components/ui/EmptyState";
-import PageShell from "../components/ui/PageShell";
 import QuantityStepper from "../components/ui/QuantityStepper";
 import StatusBanner from "../components/ui/StatusBanner";
 
@@ -36,6 +36,21 @@ type CartLineItem = {
     quantity: number;
     checked: boolean;
 };
+
+function CheckboxIcon({ checked }: { checked: boolean }) {
+    return (
+        <span
+            aria-hidden="true"
+            className="flex h-5 w-5 items-center justify-center border border-ink bg-background text-on-ink transition-colors peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:border-line peer-disabled:bg-surface-strong"
+        >
+            {checked && (
+                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 10l4 4 8-8" />
+                </svg>
+            )}
+        </span>
+    );
+}
 
 export default function CartPage() {
     const router = useRouter();
@@ -193,168 +208,174 @@ export default function CartPage() {
     };
 
     return (
-        <PageShell
-            eyebrow="쇼핑"
-            title="장바구니"
-            actions={
-                items.length > 0 && (
-                    <span className="text-xs tabular-nums text-ink-muted">
-                        {selectedItems.length} / {items.length}개 선택
-                    </span>
-                )
-            }
-        >
+        <main className="mx-auto w-full max-w-3xl px-5 pb-16 pt-3 sm:px-8 sm:pt-8">
+            <header className="relative flex min-h-11 items-center justify-between">
+                <Link
+                    href="/products"
+                    className="-ml-2.5 inline-flex h-11 min-w-11 items-center px-2.5 text-sm text-ink underline-offset-4 hover:underline"
+                >
+                    뒤로
+                </Link>
+                <h1 className="pointer-events-none absolute inset-x-12 text-center font-display text-2xl font-normal leading-[1.15] text-ink">
+                    장바구니
+                </h1>
+                <div className="w-11" aria-hidden="true" />
+            </header>
+
             {loading ? (
-                <div className="space-y-4">
-                    {Array.from({ length: 3 }).map((_, idx) => (
-                        <div key={idx} className="h-24 animate-pulse border border-line bg-surface" />
+                <div className="mt-6">
+                    {Array.from({ length: 2 }).map((_, idx) => (
+                        <div key={idx} className="flex animate-pulse gap-3.5 border-t border-line py-3.5">
+                            <div className="h-[130px] w-[92px] shrink-0 bg-surface" />
+                            <div className="flex-1 space-y-2.5 pt-1">
+                                <div className="h-5 w-2/3 bg-surface" />
+                                <div className="h-4 w-1/3 bg-surface" />
+                            </div>
+                        </div>
                     ))}
                 </div>
             ) : loadState === "unauthorized" ? (
-                <EmptyState
-                    title="로그인이 필요합니다."
-                    description="장바구니에 담은 상품을 확인하려면 로그인해 주세요."
-                    actionHref="/login"
-                    actionLabel="로그인하러 가기"
-                />
+                <div className="mt-6">
+                    <EmptyState
+                        title="로그인이 필요합니다."
+                        description="장바구니에 담은 상품을 확인하려면 로그인해 주세요."
+                        actionHref="/login"
+                        actionLabel="로그인하러 가기"
+                    />
+                </div>
             ) : loadState === "error" ? (
-                <EmptyState
-                    title="장바구니를 불러오지 못했습니다."
-                    description="잠시 후 다시 시도해 주세요."
-                    actionHref="/products"
-                    actionLabel="전체 상품 보기"
-                />
+                <div className="mt-6">
+                    <EmptyState
+                        title="장바구니를 불러오지 못했습니다."
+                        description="잠시 후 다시 시도해 주세요."
+                        actionHref="/products"
+                        actionLabel="전체 상품 보기"
+                    />
+                </div>
             ) : items.length === 0 ? (
-                <EmptyState
-                    title="장바구니가 비어 있습니다."
-                    description="매거진이나 전체 상품에서 마음에 드는 옷을 담아 보세요."
-                    actionHref="/products"
-                    actionLabel="전체 상품 보기"
-                />
+                <div className="mt-6">
+                    <EmptyState
+                        title="장바구니가 비어 있습니다."
+                        description="매거진이나 전체 상품에서 마음에 드는 옷을 담아 보세요."
+                        actionHref="/products"
+                        actionLabel="전체 상품 보기"
+                    />
+                </div>
             ) : (
-                <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
-                    <div>
-                        <div className="mb-3 flex items-center justify-between border-b border-line pb-3">
-                            <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-medium text-ink">
+                <div className="mt-2">
+                    <div className="flex items-center">
+                        <label className="-ml-3 inline-flex min-h-11 cursor-pointer items-center pr-2 text-sm text-ink">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center">
                                 <input
                                     type="checkbox"
                                     checked={allChecked}
                                     onChange={toggleAll}
-                                    className="h-4 w-4 accent-ink"
+                                    className="peer sr-only"
                                 />
-                                <span>전체 선택 ({selectedItems.length}/{items.length})</span>
-                            </label>
-                        </div>
+                                <CheckboxIcon checked={allChecked} />
+                            </span>
+                            <span className="tabular-nums">
+                                전체 선택 ({selectedItems.length}/{items.length})
+                            </span>
+                        </label>
+                    </div>
 
-                        <ul className="divide-y divide-line border-b border-line">
-                            {items.map((item) => {
-                                const lineTotal = item.productPrice * item.quantity;
-                                return (
-                                    <li key={item.cartItemId} className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
-                                        <div className="flex items-start gap-3.5">
-                                            <input
-                                                type="checkbox"
-                                                checked={item.checked}
-                                                onChange={() => toggleChecked(item.cartItemId)}
-                                                aria-label={`${item.productName} 선택`}
-                                                className="mt-1 h-4 w-4 shrink-0 accent-ink"
-                                            />
-                                            <Link
-                                                href={`/products/${item.productItemId}`}
-                                                className="flex h-16 w-14 shrink-0 items-center justify-center border border-line bg-surface text-lg text-ink-muted"
-                                            >
-                                                {item.productName.slice(0, 1)}
-                                            </Link>
-                                            <div className="min-w-0">
-                                                <Link
-                                                    href={`/products/${item.productItemId}`}
-                                                    className="block truncate text-sm font-medium text-ink hover:underline hover:underline-offset-4"
-                                                >
-                                                    {item.productName}
-                                                </Link>
-                                                <p className="mt-1 text-xs tabular-nums text-ink-secondary">
-                                                    {item.productPrice.toLocaleString("ko-KR")}원
-                                                </p>
-                                            </div>
-                                        </div>
+                    <ul>
+                        {items.map((item) => {
+                            const lineTotal = item.productPrice * item.quantity;
+                            const imageSrc = getProductEditorialImage(item.productItemId);
+                            return (
+                                <li key={item.cartItemId} className="flex items-start border-t border-line py-3.5">
+                                    <label className="-ml-3 mr-1 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                                        <input
+                                            type="checkbox"
+                                            checked={item.checked}
+                                            onChange={() => toggleChecked(item.cartItemId)}
+                                            aria-label={`${item.productName} 선택`}
+                                            className="peer sr-only"
+                                        />
+                                        <CheckboxIcon checked={item.checked} />
+                                    </label>
 
-                                        <div className="flex items-center justify-between gap-4 pl-7 sm:justify-end sm:pl-0">
+                                    <Link
+                                        href={`/products/${item.productItemId}`}
+                                        className="relative h-[130px] w-[92px] shrink-0 overflow-hidden bg-surface"
+                                    >
+                                        <Image
+                                            src={imageSrc}
+                                            alt={item.productName}
+                                            fill
+                                            unoptimized={imageSrc.endsWith(".svg")}
+                                            sizes="92px"
+                                            className="object-cover object-top"
+                                        />
+                                    </Link>
+
+                                    <div className="min-w-0 flex-1 pl-3.5">
+                                        <Link
+                                            href={`/products/${item.productItemId}`}
+                                            className="block font-sans text-[17px] font-medium leading-[25px] text-ink underline-offset-4 hover:underline"
+                                        >
+                                            {item.productName}
+                                        </Link>
+                                        <p className="mt-1 text-[15px] font-bold leading-[22px] tabular-nums text-ink">
+                                            {lineTotal.toLocaleString("ko-KR")}원
+                                        </p>
+
+                                        <div className="mt-1.5 flex items-center justify-between gap-2">
                                             <QuantityStepper
-                                                compact
                                                 value={item.quantity}
                                                 min={1}
                                                 onChange={(next) => changeQuantity(item.cartItemId, next)}
+                                                className="-ml-3"
                                             />
-                                            <p className="w-24 text-right text-sm font-semibold tabular-nums text-ink">
-                                                {lineTotal.toLocaleString("ko-KR")}원
-                                            </p>
                                             <button
                                                 type="button"
                                                 onClick={() => handleDeleteItem(item.cartItemId, item.productItemId)}
                                                 aria-label={`${item.productName} 삭제`}
-                                                className="cursor-pointer px-1.5 text-xs text-ink-muted transition-colors hover:text-ink"
+                                                className="-mr-2.5 inline-flex h-11 min-w-11 cursor-pointer items-center justify-center px-2.5 text-sm text-ink underline underline-offset-4 transition-opacity hover:opacity-70"
                                             >
                                                 삭제
                                             </button>
                                         </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
 
-                        {actionError && (
-                            <div className="mt-5">
-                                <StatusBanner tone="error">{actionError}</StatusBanner>
-                            </div>
-                        )}
-                    </div>
-
-                    <aside className="lg:sticky lg:top-24 lg:self-start">
-                        <div className="border border-line-strong bg-background p-6">
-                            <p className="text-xs text-ink-muted">
-                                결제 요약
-                            </p>
-                            <dl className="mt-5 space-y-3 border-b border-dashed border-ink/30 pb-5 text-sm">
-                                <div className="flex items-center justify-between">
-                                    <dt className="text-ink-secondary">선택 상품 수</dt>
-                                    <dd className="tabular-nums text-ink">{selectedItems.length}건</dd>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <dt className="text-ink-secondary">배송비</dt>
-                                    <dd className="text-ink">무료</dd>
-                                </div>
-                            </dl>
-                            <div className="mt-5 flex items-baseline justify-between">
-                                <span className="text-xs text-ink-secondary">
-                                    결제 예정 금액
-                                </span>
-                                <span className="text-2xl font-bold tabular-nums text-ink">
-                                    {selectedTotal.toLocaleString("ko-KR")}
-                                    <span className="ml-0.5 text-sm font-medium">원</span>
-                                </span>
-                            </div>
-
-                            <Button
-                                variant="primary"
-                                size="lg"
-                                fullWidth
-                                onClick={handleCheckout}
-                                disabled={checkingOut || selectedItems.length === 0}
-                                className="mt-6"
-                            >
-                                {checkingOut ? "처리 중..." : "결제하기"}
-                            </Button>
-
-                            <Link
-                                href="/products"
-                                className="mt-2 flex min-h-11 items-center justify-center text-sm text-ink-secondary underline underline-offset-4 hover:text-ink"
-                            >
-                                쇼핑 계속하기
-                            </Link>
+                    {actionError && (
+                        <div className="mt-4">
+                            <StatusBanner tone="error">{actionError}</StatusBanner>
                         </div>
-                    </aside>
+                    )}
+
+                    <section aria-label="결제 금액" className="mt-8 border-t border-ink pt-5">
+                        <div className="flex items-center justify-between gap-4">
+                            <p className="shrink-0 text-[13px] leading-5 text-ink">
+                                결제 금액
+                                <span className="block text-ink-secondary">배송비 무료</span>
+                            </p>
+                            <p className="font-display text-4xl font-normal leading-[1.2] tabular-nums text-ink sm:text-[44px]">
+                                {selectedTotal.toLocaleString("ko-KR")}원
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleCheckout}
+                            disabled={checkingOut || selectedItems.length === 0}
+                            className="mt-5 flex h-14 w-full cursor-pointer items-center justify-center bg-ink text-base font-medium text-on-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-muted"
+                        >
+                            {checkingOut
+                                ? "처리 중..."
+                                : selectedItems.length > 0
+                                  ? `${selectedTotal.toLocaleString("ko-KR")}원 결제하기`
+                                  : "결제할 상품을 선택해 주세요"}
+                        </button>
+                    </section>
                 </div>
             )}
-        </PageShell>
+        </main>
     );
 }
