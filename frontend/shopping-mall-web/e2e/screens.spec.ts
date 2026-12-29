@@ -68,6 +68,13 @@ for (const viewport of VIEWPORTS) {
             await expect(expected, `"${screen.text}" 이 보여야 한다`).toBeVisible();
             await expect(page.locator("main [role=alert]"), "오류 안내가 없어야 한다").toHaveCount(0);
             expect(pageErrors, "화면에서 난 스크립트 오류").toEqual([]);
+
+            // mock 주문 시각은 2026-01-01T15:30:00Z. UTC 날짜(01. 01.)가 아니라 한국 시간 날짜(01. 02.)여야 한다
+            if (screen.name === "6-orders") {
+                const main = page.locator("main");
+                await expect(main.getByText("2026. 01. 02.").first(), "한국 시간 날짜가 보여야 한다").toBeVisible();
+                await expect(main.getByText("2026. 01. 01."), "UTC 날짜가 보이면 안 된다").toHaveCount(0);
+            }
         });
     }
 }

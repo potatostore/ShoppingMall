@@ -45,7 +45,8 @@ const order = (orderId, orderStatus, items, shippingInfo) => ({
     orderId,
     orderUid: 1000000000000 + orderId,
     orderStatus,
-    createdAt: "2026-01-02T12:00:00",
+    // UTC 자정 경계: UTC 로는 2026. 01. 01. 이고 한국 시간(+9시간)으로는 2026. 01. 02. 00:30
+    createdAt: "2026-01-01T15:30:00Z",
     totalOrderPrice: items.reduce((sum, item) => sum + item.totalOrderItemPrice, 0),
     orderItemResponseDTOList: items,
     shippingInfo,

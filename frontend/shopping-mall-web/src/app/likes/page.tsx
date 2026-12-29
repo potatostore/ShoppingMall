@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
+import { formatKstDate } from "@/lib/date";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
 import PageShell from "../components/ui/PageShell";
@@ -14,7 +15,7 @@ type LikedProduct = {
     name: string;
     price: number;
     stock: number;
-    likedAt: string;
+    likedAt?: string | null;
 };
 
 export default function LikesPage() {
@@ -112,6 +113,11 @@ export default function LikesPage() {
                                     <p className="mt-1 text-xs tabular-nums text-ink-secondary">
                                         {item.price.toLocaleString("ko-KR")}원 · {item.stock > 0 ? `재고 ${item.stock}개` : "품절"}
                                     </p>
+                                    {formatKstDate(item.likedAt) && (
+                                        <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
+                                            {formatKstDate(item.likedAt)} 찜
+                                        </p>
+                                    )}
                                 </div>
                             </Link>
                             <Button variant="secondary" size="sm" onClick={() => handleUnlike(item.productId)}>

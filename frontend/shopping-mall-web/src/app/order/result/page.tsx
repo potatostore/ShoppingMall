@@ -5,6 +5,7 @@ import { MESSAGES, logServerMessage } from "@/lib/messages";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
+import { formatKstDateTime } from "@/lib/date";
 import Button from "../../components/ui/Button";
 import EmptyState from "../../components/ui/EmptyState";
 import PageShell from "../../components/ui/PageShell";
@@ -24,6 +25,7 @@ type OrderItem = {
 type ConfirmedOrder = {
     orderId: number;
     orderUid: number;
+    createdAt?: string | null;
     orderItemResponseDTOList: OrderItem[];
     totalOrderPrice: number;
     orderStatus: string;
@@ -108,6 +110,7 @@ function OrderResultContent() {
                                 quantity: item.quantity,
                                 lineTotal: item.totalOrderItemPrice,
                             }))}
+                            orderDate={formatKstDateTime(confirmedOrder.createdAt)}
                             totalLabel="결제 금액"
                             totalPrice={confirmedOrder.totalOrderPrice}
                         />
