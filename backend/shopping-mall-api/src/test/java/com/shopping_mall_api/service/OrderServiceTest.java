@@ -10,6 +10,7 @@ import com.shopping_mall_api.dto.payment.toss.response.Payment;
 import com.shopping_mall_api.dto.payment.toss.response.TossError;
 import com.shopping_mall_api.dto.payment.toss.response.TossResponse;
 import com.shopping_mall_api.dto.product.productDetail.ProductDetailCreateDTO;
+import com.shopping_mall_api.entity.address.Address;
 import com.shopping_mall_api.entity.cart.Cart;
 import com.shopping_mall_api.entity.order.Order;
 import com.shopping_mall_api.entity.order.OrderItem;
@@ -18,6 +19,7 @@ import com.shopping_mall_api.entity.product.Product;
 import com.shopping_mall_api.entity.user.User;
 import com.shopping_mall_api.global.client.toss.TossClient;
 import com.shopping_mall_api.global.exception.ErrorCode;
+import com.shopping_mall_api.global.exception.GlobalShoppingMallException;
 import com.shopping_mall_api.global.exception.InvalidOrderStatusException;
 import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.global.exception.OutOfStockException;
@@ -97,14 +99,30 @@ public class OrderServiceTest {
         return product;
     }
 
+    private Address createAddress(User user){
+        Address address = Address.builder()
+                .user(user)
+                .label("집")
+                .recipientName("홍길동")
+                .phoneNumber("01000000000")
+                .zipCode("00000")
+                .address1("테스트로 1")
+                .address2(null)
+                .build();
+        ReflectionTestUtils.setField(address, "addressId", 7L);
+        return address;
+    }
+
     @Test
     void createOrder_successTest(){
+        User user = createUser();
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(2L).build(),
                 OrderItemCreateDTO.builder().productId(2L).quantity(1L).build()
-        ), null, null);
+        ), 7L, "문 앞");
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(addressRepository.findByAddressIdAndUser_UserId(7L, 1L)).thenReturn(Optional.of(createAddress(user)));
         when(productRepository.findAllById(any())).thenReturn(List.of(
                 createProduct(1L, 1000L),
                 createProduct(2L, 3000L)
@@ -115,6 +133,9 @@ public class OrderServiceTest {
 
         // 가격은 Product.price 기준: 1000 * 2 + 3000 * 1
         assertThat(result.getTotalOrderPrice()).isEqualTo(5000L);
+        assertThat(result.getShippingInfo()).isNotNull();
+        assertThat(result.getShippingInfo().recipientName()).isEqualTo("홍길동");
+        assertThat(result.getShippingInfo().deliveryRequest()).isEqualTo("문 앞");
         assertThat(result.getOrderItemResponseDTOList())
                 .extracting("productId", "curOrderItemPrice", "quantity")
                 .containsExactly(tuple(1L, 1000L, 2L), tuple(2L, 3000L, 1L));
@@ -127,11 +148,13 @@ public class OrderServiceTest {
 
     @Test
     void createOrder_regeneratesOrderUidOnCollisionTest(){
+        User user = createUser();
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(1L).build()
-        ), null, null);
+        ), 7L, null);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(addressRepository.findByAddressIdAndUser_UserId(7L, 1L)).thenReturn(Optional.of(createAddress(user)));
         when(productRepository.findAllById(any())).thenReturn(List.of(createProduct(1L, 1000L)));
         when(productRepository.decreaseStock(1L, 1L)).thenReturn(1);
         // 첫 번째 orderUid는 이미 사용 중, 두 번째는 사용 가능
@@ -146,11 +169,13 @@ public class OrderServiceTest {
 
     @Test
     void createOrder_outOfStockExceptionTest(){
+        User user = createUser();
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(5L).build()
-        ), null, null);
+        ), 7L, null);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(addressRepository.findByAddressIdAndUser_UserId(7L, 1L)).thenReturn(Optional.of(createAddress(user)));
         when(productRepository.findAllById(any())).thenReturn(List.of(createProduct(1L, 1000L)));
         when(productRepository.decreaseStock(1L, 5L)).thenReturn(0);
 
@@ -160,12 +185,14 @@ public class OrderServiceTest {
 
     @Test
     void createOrder_mergeSameProductTest(){
+        User user = createUser();
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(1L).quantity(1L).build(),
                 OrderItemCreateDTO.builder().productId(1L).quantity(2L).build()
-        ), null, null);
+        ), 7L, null);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(addressRepository.findByAddressIdAndUser_UserId(7L, 1L)).thenReturn(Optional.of(createAddress(user)));
         when(productRepository.findAllById(any())).thenReturn(List.of(createProduct(1L, 1000L)));
         when(productRepository.decreaseStock(1L, 3L)).thenReturn(1);
 
@@ -178,14 +205,33 @@ public class OrderServiceTest {
 
     @Test
     void createOrder_productNotFoundExceptionTest(){
+        User user = createUser();
         OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
                 OrderItemCreateDTO.builder().productId(999L).quantity(1L).build()
-        ), null, null);
+        ), 7L, null);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(addressRepository.findByAddressIdAndUser_UserId(7L, 1L)).thenReturn(Optional.of(createAddress(user)));
         when(productRepository.findAllById(any())).thenReturn(List.of());
 
         assertThrows(NotFoundException.class, () -> orderService.createOrder(1L, orderCreateDTO));
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    void createOrder_nullAddressId_throwsBadRequestWithoutTouchingStockTest(){
+        OrderCreateDTO orderCreateDTO = new OrderCreateDTO(List.of(
+                OrderItemCreateDTO.builder().productId(1L).quantity(1L).build()
+        ), null, "문 앞");
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(createUser()));
+
+        GlobalShoppingMallException e = assertThrows(GlobalShoppingMallException.class,
+                () -> orderService.createOrder(1L, orderCreateDTO));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+        assertThat(e.getMessage()).isEqualTo("addressId must not be null");
+        verifyNoInteractions(addressRepository, productRepository);
         verify(orderRepository, never()).save(any(Order.class));
     }
 

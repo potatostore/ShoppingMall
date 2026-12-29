@@ -92,7 +92,7 @@ class SecurityAuthorizationMatrixTest {
             {"cartItemUpdateDTOList":[{"productId":1,"quantity":2}]}
             """;
     private static final String CREATE_ORDER_BODY = """
-            {"orderItemCreateDTOList":[{"productId":1,"quantity":1}]}
+            {"orderItemCreateDTOList":[{"productId":1,"quantity":1}],"addressId":1}
             """;
     private static final String PATCH_ORDER_BODY = """
             {"orderItemResponseDTOList":[{"productId":1,"quantity":2}]}

@@ -17,6 +17,7 @@ import com.shopping_mall_api.entity.user.User;
 import com.shopping_mall_api.global.client.toss.TossClient;
 import com.shopping_mall_api.global.config.CheckConfig;
 import com.shopping_mall_api.global.exception.ErrorCode;
+import com.shopping_mall_api.global.exception.GlobalShoppingMallException;
 import com.shopping_mall_api.global.exception.InvalidOrderStatusException;
 import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.global.exception.OutOfStockException;
@@ -121,11 +122,11 @@ public class OrderService {
         return new OrderResponseDTO(createOrder);
     }
 
-    // 본인 배송지만 복사. addressId는 화면이 바뀔 때까지 선택 (없으면 배송지 없는 주문)
+    // 본인 배송지만 복사. addressId는 필수 (@Valid를 거치지 않는 내부 호출도 400으로 방어)
     private ShippingInfo copyShippingInfo(Long userId, OrderCreateDTO orderCreateDTO){
         Long addressId = orderCreateDTO.getAddressId();
         if(addressId == null){
-            return null;
+            throw new GlobalShoppingMallException(ErrorCode.INVALID_INPUT_VALUE, "addressId must not be null");
         }
 
         return addressRepository.findByAddressIdAndUser_UserId(addressId, userId)
