@@ -69,16 +69,11 @@ export default function LikeButton({ productId }: { productId: number }) {
             onClick={handleToggle}
             disabled={submitting}
             aria-pressed={liked}
-            className={`inline-flex h-10 cursor-pointer items-center gap-2 border px-4 text-xs font-medium transition-colors disabled:opacity-45 ${
- liked
- ? "border-ink bg-ink text-on-ink"
- : "border-line bg-background text-ink hover:border-line-strong"
- }`}
+            className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-end gap-1.5 text-sm text-ink transition-opacity hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-45"
         >
-            <span aria-hidden>{liked ? "♥" : "♡"}</span>
-            <span>{liked ? "찜 취소" : "찜하기"}</span>
-            {status && (
-                <span className={`tabular-nums ${liked ? "text-on-ink/75" : "text-ink-muted"}`}>
+            <span className="underline underline-offset-4">{liked ? "찜 취소" : "찜하기"}</span>
+            {status && status.likeCount > 0 && (
+                <span className="text-[13px] tabular-nums text-ink-secondary">
                     {status.likeCount.toLocaleString("ko-KR")}
                 </span>
             )}

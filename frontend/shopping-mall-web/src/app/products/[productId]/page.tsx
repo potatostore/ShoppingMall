@@ -44,77 +44,84 @@ export default async function ProductDetailPage({
     }
 
     const soldOut = product.stock <= 0;
+    const imageSrc = getProductEditorialImage(product.productId);
+    const darkPhoto = imageSrc.endsWith("look-3.jpg");
+    const detailItems = product.productDetailResponseDTOList
+        .map((item) => item.detail.trim())
+        .filter((text) => text.length > 0);
+    const metaSummary = [
+        ...detailItems,
+        soldOut ? "품절" : `재고 ${product.stock.toLocaleString("ko-KR")}개`,
+    ].join(" · ");
 
     return (
-        <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-            <nav aria-label="현재 위치" className="mb-8 flex items-center gap-2 text-xs text-ink-muted">
-                <Link href="/" className="hover:text-ink">매거진</Link>
-                <span>/</span>
-                <Link href="/products" className="hover:text-ink">전체 상품</Link>
-                <span>/</span>
-                <span className="truncate text-ink">{product.name}</span>
+        <main className="mx-auto w-full max-w-6xl pb-14 md:px-8 md:py-10">
+            <nav
+                aria-label="현재 위치"
+                className="mb-6 hidden items-center justify-between gap-4 text-[13px] text-ink-secondary md:flex"
+            >
+                <Link
+                    href="/products"
+                    className="-ml-2.5 inline-flex h-11 min-w-11 items-center px-2.5 text-sm text-ink underline-offset-4 hover:underline"
+                >
+                    뒤로
+                </Link>
+                <div className="flex items-center gap-2 text-ink-muted">
+                    <Link href="/" className="inline-flex h-11 items-center px-1 hover:text-ink">
+                        매거진
+                    </Link>
+                    <span aria-hidden="true">/</span>
+                    <Link href="/products" className="inline-flex h-11 items-center px-1 hover:text-ink">
+                        전체 상품
+                    </Link>
+                    <span aria-hidden="true">/</span>
+                    <span className="max-w-64 truncate text-ink">{product.name}</span>
+                </div>
             </nav>
 
-            <div className="grid gap-10 md:grid-cols-[1.15fr_0.85fr] md:gap-16">
-                <div className="relative flex aspect-[4/5] w-full items-center justify-center overflow-hidden border border-line bg-surface">
+            <div className="grid md:grid-cols-[1.15fr_0.85fr] md:gap-14 lg:gap-20">
+                <div className="relative h-[492px] w-full overflow-hidden bg-surface sm:h-[560px] md:aspect-[4/5] md:h-auto">
                     <Image
-                        src={getProductEditorialImage(product.productId)}
+                        src={imageSrc}
                         alt={product.name}
                         fill
-                        unoptimized={getProductEditorialImage(product.productId).endsWith(".svg")}
+                        unoptimized={imageSrc.endsWith(".svg")}
                         priority
                         sizes="(min-width: 768px) 55vw, 100vw"
-                        className="object-cover object-top"
+                        className={`object-cover object-top ${soldOut ? "opacity-60" : ""}`}
                     />
+                    <Link
+                        href="/products"
+                        className={`absolute left-2 top-2 z-10 inline-flex h-11 min-w-11 items-center justify-center px-2.5 text-sm underline-offset-4 hover:underline md:hidden ${
+                            darkPhoto ? "text-on-ink" : "text-ink"
+                        }`}
+                    >
+                        뒤로
+                    </Link>
                     {soldOut && (
-                        <span className="absolute left-4 top-4 border border-ink bg-ink px-3 py-1 text-xs text-on-ink">
+                        <span className="absolute right-5 top-4 bg-ink px-2.5 py-1 text-[13px] leading-[18px] text-on-ink md:left-4 md:right-auto md:top-4">
                             품절
                         </span>
                     )}
                 </div>
 
-                <div className="md:sticky md:top-24 md:self-start">
-                    <p className="text-xs text-ink-muted">
-                        상품 번호 {String(product.productId).padStart(4, "0")}
-                    </p>
-                    <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+                <div className="px-5 pt-4 md:sticky md:top-24 md:self-start md:px-0 md:pt-2">
+                    <h1 className="font-display text-[38px] font-normal leading-[1.15] text-ink sm:text-[42px]">
                         {product.name}
                     </h1>
-                    <p className="mt-4 text-2xl font-bold tabular-nums text-ink">
-                        {product.price.toLocaleString("ko-KR")}
-                        <span className="ml-0.5 text-base font-medium">원</span>
+                    <p className="mt-3 text-xl font-bold leading-7 tabular-nums text-ink">
+                        {product.price.toLocaleString("ko-KR")}원
                     </p>
-                    <p className="mt-1.5 text-xs tabular-nums text-ink-secondary">
-                        {soldOut ? "품절" : `재고 ${product.stock.toLocaleString("ko-KR")}개`}
+                    <p className="mt-1.5 text-[13px] leading-5 tabular-nums text-ink-secondary">
+                        {metaSummary}
                     </p>
 
-                    {product.productDetailResponseDTOList.length > 0 && (
-                        <section className="mt-8 border-t border-line-strong pt-6">
-                            <h2 className="text-xs text-ink-muted">
-                                상품 정보
-                            </h2>
-                            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-secondary">
-                                {product.productDetailResponseDTOList.map((detail, index) => (
-                                    <li key={index} className="flex gap-2.5">
-                                        <span className="text-ink-muted">—</span>
-                                        <span>{detail.detail}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                    )}
-
-                    <div className="mt-6">
-                        <LikeButton productId={product.productId} />
-                    </div>
-
-                    {!soldOut && (
-                        <AddToCartForm
-                            productId={product.productId}
-                            price={product.price}
-                            maxStock={product.stock}
-                        />
-                    )}
+                    <AddToCartForm
+                        productId={product.productId}
+                        price={product.price}
+                        maxStock={product.stock}
+                        likeAction={<LikeButton productId={product.productId} />}
+                    />
                 </div>
             </div>
         </main>
