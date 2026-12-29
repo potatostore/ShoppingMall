@@ -192,7 +192,7 @@ public class CartServiceTest {
                 new CartItemUpdateDTO(1L, 2L)
         ));
 
-        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(existCart));
+        when(cartRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(existCart));
 
         CartResponseDTO result = cartService.patchCart(1L, cartUpdateDTO);
 
@@ -201,7 +201,7 @@ public class CartServiceTest {
 
     @Test
     void patchCart_cartNotFoundExceptionTest(){
-        when(cartRepository.findByUserId(999L)).thenReturn(Optional.empty());
+        when(cartRepository.findByUserIdForUpdate(999L)).thenReturn(Optional.empty());
 
         CartUpdateDTO cartUpdateDTO = new CartUpdateDTO(List.of(
                 new CartItemUpdateDTO(1L, 2L)
@@ -216,16 +216,16 @@ public class CartServiceTest {
                 .userId(1L)
                 .build();
 
-        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(existCart));
+        when(cartRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(existCart));
 
         cartService.deleteCart(1L);
 
-        verify(cartRepository).deleteByUserId(1L);
+        verify(cartRepository).delete(existCart);
     }
 
     @Test
     void deleteCart_cartNotFoundExceptionTest(){
-        when(cartRepository.findByUserId(999L)).thenReturn(Optional.empty());
+        when(cartRepository.findByUserIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> cartService.deleteCart(999L));
     }
@@ -251,16 +251,17 @@ public class CartServiceTest {
 
         existCart.addCartItemInCart(existProduct, 1L);
 
-        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(existCart));
+        when(cartRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(existCart));
 
         cartService.deleteCartItem(1L, 1L);
 
         assertThat(existCart.getCartItemList()).isEmpty();
+        assertThat(existCart.getTotalCartPrice()).isEqualTo(0L);
     }
 
     @Test
     void deleteCartItem_cartNotFoundExceptionTest(){
-        when(cartRepository.findByUserId(999L)).thenReturn(Optional.empty());
+        when(cartRepository.findByUserIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> cartService.deleteCartItem(999L, 999L));
     }
