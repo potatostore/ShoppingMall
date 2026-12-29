@@ -31,14 +31,14 @@ export default function SocialLoginButtons({
     };
 
     return (
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
             {SOCIAL_PROVIDERS.filter((provider) => providers.includes(provider.id)).map((provider) => (
                 <button
                     key={provider.id}
                     type="button"
                     onClick={() => handleClick(provider.id)}
                     disabled={pending !== null}
-                    className="h-11 cursor-pointer border border-line bg-background text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45"
+                    className="h-12 cursor-pointer border border-line bg-background text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45"
                 >
                     {pending === provider.id
                         ? `${provider.label} 로그인 화면으로 이동 중...`
