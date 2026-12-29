@@ -6,6 +6,7 @@ import { SITE } from "@/lib/site";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
+import Skeleton from "../../../components/ui/Skeleton";
 import { INQUIRY_PATH, categoryLabel, formatInquiryDate, type InquiryDetail } from "@/lib/inquiry";
 
 type LoadState =
@@ -62,7 +63,7 @@ export default function InquiryDetailPage() {
                 ← 문의 목록
             </Link>
 
-            {state.kind === "loading" && <p className="mt-10 text-sm text-ink-secondary">불러오는 중...</p>}
+            {state.kind === "loading" && <Skeleton className="mt-10 h-40 bg-surface" />}
 
             {state.kind === "error" && (
                 <div className="mt-10 border-y border-line py-10 text-center">

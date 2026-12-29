@@ -6,7 +6,9 @@ import { useEffect, useState } from "react";
 import { CLIENT_API_URL, authFetch } from "@/lib/api";
 import { MESSAGES, logServerMessage } from "@/lib/messages";
 import { getProductEditorialImage } from "../components/magazine/content";
+import ActionLink from "../components/ui/ActionLink";
 import EmptyState from "../components/ui/EmptyState";
+import Skeleton from "../components/ui/Skeleton";
 import StatusBanner from "../components/ui/StatusBanner";
 import AddressSection from "./AddressSection";
 import { useAddressBook } from "./useAddressBook";
@@ -15,6 +17,7 @@ const productApiUrl = `${CLIENT_API_URL}/products`;
 const orderApiUrl = `${CLIENT_API_URL}/orders`;
 
 const CHECKOUT_ITEMS_KEY = "checkoutItems";
+const NO_SELECTION = "no-selection";
 const TOSS_CLIENT_KEY =
     process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY ?? "test_ck_DpexMgkW36xxbXXGBwoMrGbR5ozO";
 
@@ -57,7 +60,7 @@ export default function OrderPage() {
                 const parsed: CheckoutItem[] = raw ? JSON.parse(raw) : [];
 
                 if (parsed.length === 0) {
-                    if (!cancelled) setLoadError("장바구니에서 결제할 상품을 먼저 선택해 주세요.");
+                    if (!cancelled) setLoadError(NO_SELECTION);
                     return;
                 }
 
@@ -75,7 +78,7 @@ export default function OrderPage() {
                     setProducts(productList.filter((product): product is Product => product !== null));
                 }
             } catch {
-                if (!cancelled) setLoadError("주문 정보를 불러오지 못했습니다.");
+                if (!cancelled) setLoadError("주문 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -213,18 +216,32 @@ export default function OrderPage() {
             </header>
 
             {loading ? (
-                <div className="mt-6 space-y-6">
-                    <div className="h-24 animate-pulse bg-surface" />
-                    <div className="h-44 animate-pulse bg-surface" />
-                    <div className="h-32 animate-pulse bg-surface" />
-                </div>
+                <Skeleton className="mt-6 space-y-6">
+                    <div className="h-24 bg-surface" />
+                    <div className="h-44 bg-surface" />
+                    <div className="h-32 bg-surface" />
+                </Skeleton>
             ) : loadError ? (
                 <div className="mt-6">
-                    <EmptyState
-                        title={loadError}
-                        actionHref="/cart"
-                        actionLabel="장바구니로 이동"
-                    />
+                    {loadError === NO_SELECTION ? (
+                        <EmptyState
+                            title="결제할 상품이 없습니다."
+                            description="장바구니에서 결제할 상품을 먼저 선택해 주세요."
+                            actionHref="/cart"
+                            actionLabel="장바구니로 이동"
+                        />
+                    ) : (
+                        <StatusBanner
+                            tone="error"
+                            action={
+                                <ActionLink href="/cart" variant="secondary">
+                                    장바구니로 이동
+                                </ActionLink>
+                            }
+                        >
+                            {loadError}
+                        </StatusBanner>
+                    )}
                 </div>
             ) : (
                 <div className="mt-4">

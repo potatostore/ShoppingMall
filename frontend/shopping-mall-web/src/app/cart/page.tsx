@@ -8,7 +8,9 @@ import { CLIENT_API_URL, authFetch } from "@/lib/api";
 import { MESSAGES } from "@/lib/messages";
 import { getProductEditorialImage } from "../components/magazine/content";
 import EmptyState from "../components/ui/EmptyState";
+import Button from "../components/ui/Button";
 import QuantityStepper from "../components/ui/QuantityStepper";
+import Skeleton from "../components/ui/Skeleton";
 import StatusBanner from "../components/ui/StatusBanner";
 
 const cartApiUrl = `${CLIENT_API_URL}/carts`;
@@ -223,9 +225,9 @@ export default function CartPage() {
             </header>
 
             {loading ? (
-                <div className="mt-6">
+                <Skeleton className="mt-6">
                     {Array.from({ length: 2 }).map((_, idx) => (
-                        <div key={idx} className="flex animate-pulse gap-3.5 border-t border-line py-3.5">
+                        <div key={idx} className="flex gap-3.5 border-t border-line py-3.5">
                             <div className="h-[130px] w-[92px] shrink-0 bg-surface" />
                             <div className="flex-1 space-y-2.5 pt-1">
                                 <div className="h-5 w-2/3 bg-surface" />
@@ -233,7 +235,7 @@ export default function CartPage() {
                             </div>
                         </div>
                     ))}
-                </div>
+                </Skeleton>
             ) : loadState === "unauthorized" ? (
                 <div className="mt-6">
                     <EmptyState
@@ -245,12 +247,16 @@ export default function CartPage() {
                 </div>
             ) : loadState === "error" ? (
                 <div className="mt-6">
-                    <EmptyState
-                        title="장바구니를 불러오지 못했습니다."
-                        description="잠시 후 다시 시도해 주세요."
-                        actionHref="/products"
-                        actionLabel="전체 상품 보기"
-                    />
+                    <StatusBanner
+                        tone="error"
+                        action={
+                            <Button variant="secondary" size="md" onClick={() => window.location.reload()}>
+                                다시 시도
+                            </Button>
+                        }
+                    >
+                        장바구니를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+                    </StatusBanner>
                 </div>
             ) : items.length === 0 ? (
                 <div className="mt-6">

@@ -11,6 +11,7 @@ import MobileNav from "../components/MobileNav";
 import SocialLoginButtons from "../components/SocialLoginButtons";
 import Button from "../components/ui/Button";
 import StatusBanner from "../components/ui/StatusBanner";
+import Skeleton from "../components/ui/Skeleton";
 
 const userApiUrl = `${CLIENT_API_URL}/users`;
 
@@ -144,10 +145,10 @@ export default function LoginForm({ isLoggedIn }: { isLoggedIn: boolean }) {
         <Suspense
             fallback={
                 <main className="mx-auto w-full max-w-md pb-16">
-                    <div role="status" aria-label="불러오는 중">
-                        <div className="h-[260px] animate-pulse bg-surface" />
-                        <div className="mx-5 mt-5 h-64 animate-pulse bg-surface" />
-                    </div>
+                    <Skeleton>
+                        <div className="h-[260px] bg-surface" />
+                        <div className="mx-5 mt-5 h-64 bg-surface" />
+                    </Skeleton>
                 </main>
             }
         >

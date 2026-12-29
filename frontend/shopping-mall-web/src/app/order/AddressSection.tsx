@@ -7,6 +7,7 @@ import { MESSAGES } from "@/lib/messages";
 import FormField from "../components/FormField";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
+import Skeleton from "../components/ui/Skeleton";
 import StatusBanner from "../components/ui/StatusBanner";
 import AddressForm from "./AddressForm";
 import { ADDRESS_API_URL, type AddressBook } from "./useAddressBook";
@@ -80,11 +81,7 @@ export default function AddressSection({ book }: { book: AddressBook }) {
                 {book.notice && <StatusBanner tone="error">{book.notice}</StatusBanner>}
 
                 {status === "loading" && (
-                    <div
-                        role="status"
-                        aria-label="배송지를 불러오는 중"
-                        className="h-24 animate-pulse bg-surface"
-                    />
+                    <Skeleton className="h-24 bg-surface" />
                 )}
 
                 {status === "unauthorized" && (

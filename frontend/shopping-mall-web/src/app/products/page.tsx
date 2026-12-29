@@ -7,6 +7,8 @@ import { CLIENT_API_URL } from "@/lib/api";
 import { getProductEditorialImage } from "../components/magazine/content";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
+import Skeleton from "../components/ui/Skeleton";
+import StatusBanner from "../components/ui/StatusBanner";
 
 const productApiUrl = `${CLIENT_API_URL}/products`;
 const PAGE_SIZE = 20;
@@ -49,6 +51,7 @@ export default function ProductPage() {
     const [page, setPage] = useState<number>(0);
     const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
     const [result, setResult] = useState<{ query: string; data: ProductPage | null } | null>(null);
+    const [attempt, setAttempt] = useState<number>(0);
 
     const query = useMemo(() => {
         const params = new URLSearchParams({ sort, page: String(page), size: String(PAGE_SIZE) });
@@ -78,11 +81,17 @@ export default function ProductPage() {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [query]);
+    }, [query, attempt]);
 
     const loading = result?.query !== query;
     const productPage = result?.data ?? null;
     const products = productPage?.content ?? [];
+    const loadFailed = !loading && result !== null && result.data === null;
+
+    const retryLoad = () => {
+        setResult(null);
+        setAttempt((prev) => prev + 1);
+    };
 
     const onFilterChange = <T,>(setter: (value: T) => void) => (value: T) => {
         setter(value);
@@ -210,9 +219,9 @@ export default function ProductPage() {
             )}
 
             {loading ? (
-                <div className="grid grid-cols-1 gap-y-10 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-3 lg:gap-x-8 lg:gap-y-14">
+                <Skeleton className="grid grid-cols-1 gap-y-10 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-3 lg:gap-x-8 lg:gap-y-14">
                     {Array.from({ length: 6 }).map((_, idx) => (
-                        <div key={idx} className="animate-pulse">
+                        <div key={idx}>
                             <div className="h-[490px] w-full bg-surface sm:aspect-[3/4] sm:h-auto" />
                             <div className="px-5 pt-3.5 sm:px-0">
                                 <div className="h-8 w-2/3 bg-surface" />
@@ -220,6 +229,19 @@ export default function ProductPage() {
                             </div>
                         </div>
                     ))}
+                </Skeleton>
+            ) : loadFailed ? (
+                <div className="px-5 sm:px-0">
+                    <StatusBanner
+                        tone="error"
+                        action={
+                            <Button variant="secondary" size="md" onClick={retryLoad}>
+                                다시 시도
+                            </Button>
+                        }
+                    >
+                        상품을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+                    </StatusBanner>
                 </div>
             ) : products.length === 0 ? (
                 <div className="px-5 sm:px-0">

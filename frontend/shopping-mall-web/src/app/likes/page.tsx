@@ -6,6 +6,8 @@ import { CLIENT_API_URL, authFetch } from "@/lib/api";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
 import PageShell from "../components/ui/PageShell";
+import Skeleton from "../components/ui/Skeleton";
+import StatusBanner from "../components/ui/StatusBanner";
 
 const myLikesUrl = `${CLIENT_API_URL}/users/me/likes`;
 
@@ -65,11 +67,11 @@ export default function LikesPage() {
             }
         >
             {likes === null && (
-                <div className="space-y-3">
+                <Skeleton className="space-y-3">
                     {Array.from({ length: 3 }).map((_, idx) => (
-                        <div key={idx} className="h-20 animate-pulse border border-line bg-surface" />
+                        <div key={idx} className="h-20 bg-surface" />
                     ))}
-                </div>
+                </Skeleton>
             )}
 
             {likes === "unauthorized" && (
@@ -82,10 +84,16 @@ export default function LikesPage() {
             )}
 
             {likes === "error" && (
-                <EmptyState
-                    title="찜한 상품을 불러오지 못했습니다."
-                    description="잠시 후 다시 시도해 주세요."
-                />
+                <StatusBanner
+                    tone="error"
+                    action={
+                        <Button variant="secondary" size="md" onClick={() => window.location.reload()}>
+                            다시 시도
+                        </Button>
+                    }
+                >
+                    찜한 상품을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+                </StatusBanner>
             )}
 
             {Array.isArray(likes) && likes.length === 0 && (

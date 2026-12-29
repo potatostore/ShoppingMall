@@ -3,7 +3,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SERVER_API_URL, reissuePagePath } from "@/lib/api";
 import type { ShippingInfo } from "@/lib/address";
+import ActionLink from "../components/ui/ActionLink";
 import EmptyState from "../components/ui/EmptyState";
+import StatusBanner from "../components/ui/StatusBanner";
 import CancelOrderButton from "./CancelOrderButton";
 
 const orderApiUrl = `${SERVER_API_URL}/orders`;
@@ -129,16 +131,25 @@ export default async function OrdersPage({
             <main className="mx-auto w-full max-w-3xl px-5 pb-16 pt-3 sm:px-8 sm:pt-8">
                 <PageHeader />
                 <div className="mt-6">
-                    <EmptyState
-                        title={status === 401 ? "로그인이 필요합니다." : "주문 내역을 불러오지 못했습니다."}
-                        description={
-                            status === 401
-                                ? "주문 내역을 확인하려면 로그인해 주세요."
-                                : "잠시 후 다시 시도해 주세요."
-                        }
-                        actionHref={status === 401 ? "/login" : "/"}
-                        actionLabel={status === 401 ? "로그인하러 가기" : "매거진으로"}
-                    />
+                    {status === 401 ? (
+                        <EmptyState
+                            title="로그인이 필요합니다."
+                            description="주문 내역을 확인하려면 로그인해 주세요."
+                            actionHref="/login"
+                            actionLabel="로그인하러 가기"
+                        />
+                    ) : (
+                        <StatusBanner
+                            tone="error"
+                            action={
+                                <ActionLink href="/orders" variant="secondary">
+                                    다시 시도
+                                </ActionLink>
+                            }
+                        >
+                            주문 내역을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+                        </StatusBanner>
+                    )}
                 </div>
             </main>
         );
