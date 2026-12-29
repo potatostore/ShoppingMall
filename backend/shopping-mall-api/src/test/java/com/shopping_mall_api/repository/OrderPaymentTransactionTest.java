@@ -15,6 +15,7 @@ import com.shopping_mall_api.entity.user.User;
 import com.shopping_mall_api.global.client.toss.TossClient;
 import com.shopping_mall_api.global.config.JpaAuditingConfig;
 import com.shopping_mall_api.global.exception.ErrorCode;
+import com.shopping_mall_api.global.exception.InvalidOrderStatusException;
 import com.shopping_mall_api.global.exception.PaymentException;
 import com.shopping_mall_api.global.exception.UnmatchedPriceException;
 import com.shopping_mall_api.repository.order.OrderRepository;
@@ -94,7 +95,49 @@ class OrderPaymentTransactionTest {
     }
 
     @Test
-    void authTossPayment_quantityRaisedAfterUnknownApproval_doesNotCompleteWithOldAmount(){
+    void authTossPayment_unknownApprovalKeepsPaying_blocksMutationAndRecoversToPaid(){
+        User user = saveUser("pay-uncertain@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        Payment done = paymentWithStatus("DONE");
+        when(done.paymentKey()).thenReturn("pk-uncertain-1");
+        when(done.totalAmount()).thenReturn(1000L);
+
+        when(tossClient.confirm(any())).thenThrow(new ResourceAccessException("Read timed out"));
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid()))
+                .thenThrow(new ResourceAccessException("Connect timed out"))
+                .thenReturn(done);
+
+        PaymentException ex = assertThrows(PaymentException.class, () -> orderService.authTossPayment(user.getUserId(),
+                new TossPaymentRequestDTO("pk-uncertain-1", saved.getOrderUid(), 1000L)));
+        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOSS_SERVER_ERROR);
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.PAYING);
+
+        // PAYING 유지 중에는 수량 변경·취소·삭제·재승인이 모두 차단됨
+        assertThrows(InvalidOrderStatusException.class, () -> orderService.patchOrder(user.getUserId(), saved.getOrderId(),
+                new OrderUpdateDTO(List.of(new OrderItemUpdateDTO(product.getProductId(), 3L)))));
+        assertThrows(InvalidOrderStatusException.class,
+                () -> orderService.cancelOrder(user.getUserId(), saved.getOrderId(), null));
+        assertThrows(InvalidOrderStatusException.class,
+                () -> orderService.deleteOrder(saved.getOrderId()));
+
+        // updatedAt 기준 10분이 지나기 전에는 복구 대상 제외, 지나면 포함
+        assertThat(orderService.findStalePayingOrderIds(LocalDateTime.now().minusMinutes(10), 100))
+                .doesNotContain(saved.getOrderId());
+        assertThat(orderService.findStalePayingOrderIds(LocalDateTime.now().plusMinutes(1), 100))
+                .contains(saved.getOrderId());
+
+        orderService.recoverStalePaying(saved.getOrderId());
+
+        Order updated = orderRepository.findById(saved.getOrderId()).orElseThrow();
+        assertThat(updated.getOrderStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(updated.getPaymentKey()).isEqualTo("pk-uncertain-1");
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(9L);
+    }
+
+    @Test
+    void authTossPayment_quantityRaisedWhilePending_doesNotCompleteWithOldPaidAmount(){
         User user = saveUser("pay-amount@gmail.com");
         Product product = saveProduct(9L);
         Order saved = savePendingOrder(user, product);
@@ -102,24 +145,19 @@ class OrderPaymentTransactionTest {
         when(done.paymentKey()).thenReturn("pk-amount-1");
         when(done.totalAmount()).thenReturn(1000L);
 
-        // 첫 승인: 토스에서는 1000원이 결제됐지만 응답도 조회 결과도 못 받음 → PENDING
-        when(tossClient.confirm(any()))
-                .thenThrow(new ResourceAccessException("Read timed out"))
-                .thenReturn(new TossError("ALREADY_PROCESSED_PAYMENT", "이미 처리된 결제 입니다."));
-        when(tossClient.getPaymentByOrderId(saved.getOrderUid()))
-                .thenThrow(new ResourceAccessException("Connect timed out"))
-                .thenReturn(done);
-        assertThrows(PaymentException.class, () -> orderService.authTossPayment(user.getUserId(),
-                new TossPaymentRequestDTO("pk-amount-1", saved.getOrderUid(), 1000L)));
-
-        // 수량을 3개로 늘린 뒤(주문 금액 3000) 같은 결제 키로 다시 승인
+        // 결제창에서 1000원 결제가 처리된 뒤 승인 전 다른 탭에서 수량을 3개로 늘림(주문 금액 3000)
         orderService.patchOrder(user.getUserId(), saved.getOrderId(),
                 new OrderUpdateDTO(List.of(new OrderItemUpdateDTO(product.getProductId(), 3L))));
+
+        when(tossClient.confirm(any()))
+                .thenReturn(new TossError("ALREADY_PROCESSED_PAYMENT", "이미 처리된 결제 입니다."));
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenReturn(done);
+
         assertThrows(UnmatchedPriceException.class, () -> orderService.authTossPayment(user.getUserId(),
                 new TossPaymentRequestDTO("pk-amount-1", saved.getOrderUid(), 3000L)));
 
-        // 만료 스케줄러도 PAID나 EXPIRED로 바꾸지 않음
-        orderService.expireIfStale(saved.getOrderId());
+        // 복구 스케줄러도 금액 불일치 주문을 PAID나 EXPIRED로 바꾸지 않고 PAYING에 붙잡아 둠
+        orderService.recoverStalePaying(saved.getOrderId());
 
         Order updated = orderRepository.findById(saved.getOrderId()).orElseThrow();
         assertThat(updated.getOrderStatus()).isEqualTo(OrderStatus.PAYING);
@@ -129,7 +167,7 @@ class OrderPaymentTransactionTest {
     }
 
     @Test
-    void authTossPayment_expirationCommitsPaidDuringConfirm_returnsSuccess(){
+    void authTossPayment_recoveryCommitsPaidDuringConfirm_returnsSuccess(){
         User user = saveUser("pay-race@gmail.com");
         Product product = saveProduct(9L);
         Order saved = savePendingOrder(user, product);
@@ -138,9 +176,9 @@ class OrderPaymentTransactionTest {
         when(done.totalAmount()).thenReturn(1000L);
         when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenReturn(done);
 
-        // 승인 응답을 기다리는 사이 만료 스케줄러가 자기 트랜잭션으로 PAID를 커밋
+        // 승인 응답을 기다리는 사이 PAYING 복구 스케줄러가 자기 트랜잭션으로 PAID를 커밋
         when(tossClient.confirm(any())).thenAnswer(invocation -> {
-            orderService.expireIfStale(saved.getOrderId());
+            orderService.recoverStalePaying(saved.getOrderId());
             return mock(Payment.class);
         });
 
@@ -150,6 +188,55 @@ class OrderPaymentTransactionTest {
         assertThat(updated.getOrderStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(updated.getPaymentKey()).isEqualTo("pk-race-1");
         assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(9L);
+    }
+
+    @Test
+    void recoverStalePaying_unpaidAtToss_callsTossOutsideTxAndRestoresStockOnce(){
+        User user = saveUser("recover-paying-unpaid@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        saved.startPayment();
+        orderRepository.save(saved);
+
+        AtomicBoolean txActiveDuringHttp = new AtomicBoolean(true);
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenAnswer(invocation -> {
+            txActiveDuringHttp.set(TransactionSynchronizationManager.isActualTransactionActive());
+            return new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다.");
+        });
+
+        orderService.recoverStalePaying(saved.getOrderId());
+        orderService.recoverStalePaying(saved.getOrderId());
+
+        assertThat(txActiveDuringHttp.get()).isFalse();
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.EXPIRED);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock())
+                .isEqualTo(10L);
+    }
+
+    @Test
+    void recoverStalePaying_otherRecoveryFinishesDuringLookup_doesNotRestoreStockTwice(){
+        User user = saveUser("recover-paying-race@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        saved.startPayment();
+        orderRepository.save(saved);
+        Payment aborted = paymentWithStatus("ABORTED");
+        AtomicBoolean finishedByOther = new AtomicBoolean(false);
+
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenAnswer(invocation -> {
+            if(finishedByOther.compareAndSet(false, true)){
+                orderService.recoverStalePaying(saved.getOrderId());
+            }
+            return aborted;
+        });
+
+        orderService.recoverStalePaying(saved.getOrderId());
+
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.EXPIRED);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock())
+                .isEqualTo(10L);
     }
 
     @Test

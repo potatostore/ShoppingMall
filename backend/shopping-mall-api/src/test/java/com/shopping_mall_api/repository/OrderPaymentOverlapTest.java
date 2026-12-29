@@ -30,6 +30,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
@@ -41,10 +42,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionService;
@@ -88,6 +91,7 @@ class OrderPaymentOverlapTest {
     @Autowired private OrderRepository orderRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private ProductRepository productRepository;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     @MockBean private TossClient tossClient;
 
@@ -204,10 +208,10 @@ class OrderPaymentOverlapTest {
         assertStock(RESTORED_STOCK);
     }
 
-    // ③ 승인 + 30분 만료 스케줄러
+    // ③ 승인 + 만료·복구 스케줄러
 
     @Test
-    void expiration_whilePaymentStillInProgressAtToss_keepsOrderForApproval() throws Exception{
+    void recovery_whilePaymentStillInProgressAtToss_keepsOrderForApproval() throws Exception{
         Gate confirm = new Gate(donePayment());
         when(tossClient.confirm(any())).thenAnswer(confirm);
         Payment inProgress = payment("IN_PROGRESS");
@@ -216,7 +220,7 @@ class OrderPaymentOverlapTest {
         Future<Result> approval = executor.submit(this::approve);
         confirm.awaitArrival();
 
-        orderService.expireIfStale(order.getOrderId());
+        orderService.recoverStalePaying(order.getOrderId());
         assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYING);
         assertStock(RESERVED_STOCK);
 
@@ -226,9 +230,8 @@ class OrderPaymentOverlapTest {
         assertStock(RESERVED_STOCK);
     }
 
-    // 스케줄러가 먼저 결제 완료를 반영한 경우. 승인 요청의 응답은 PR #40 전후가 달라 여기서는 확인하지 않음
     @Test
-    void expiration_seesDoneDuringApproval_orderIsPaidOnceAndStockKept() throws Exception{
+    void recovery_seesDoneDuringApproval_orderIsPaidOnceAndStockKept() throws Exception{
         Gate confirm = new Gate(donePayment());
         when(tossClient.confirm(any())).thenAnswer(confirm);
         Payment done = donePayment();
@@ -237,18 +240,18 @@ class OrderPaymentOverlapTest {
         Future<Result> approval = executor.submit(this::approve);
         confirm.awaitArrival();
 
-        orderService.expireIfStale(order.getOrderId());
+        orderService.recoverStalePaying(order.getOrderId());
         assertPaid();
 
         confirm.release();
-        get(approval);
+        assertThat(get(approval).status()).isEqualTo(200);
         verify(tossClient, times(1)).confirm(any());
         assertPaid();
         assertStock(RESERVED_STOCK);
     }
 
     @Test
-    void expiration_expiresDuringFailingApproval_restoresStockOnce() throws Exception{
+    void recovery_expiresDuringFailingApproval_restoresStockOnce() throws Exception{
         Gate confirm = new Gate(rejectedByToss());
         when(tossClient.confirm(any())).thenAnswer(confirm);
         Payment aborted = payment("ABORTED");
@@ -257,13 +260,43 @@ class OrderPaymentOverlapTest {
         Future<Result> approval = executor.submit(this::approve);
         confirm.awaitArrival();
 
-        orderService.expireIfStale(order.getOrderId());
+        orderService.recoverStalePaying(order.getOrderId());
         assertStock(RESTORED_STOCK);
 
         confirm.release();
         assertRejected(get(approval), "EXPIRED");
         assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.EXPIRED);
         assertStock(RESTORED_STOCK);
+    }
+
+    // 만료 스케줄러가 PENDING 주문을 조회하는 사이에 승인이 시작(PAYING)된 경우: 늦게 도착한 "결제 없음"으로 만료시키지 않음
+    @Test
+    void approval_startsDuringExpirationLookup_staleNotFoundIsIgnored() throws Exception{
+        Gate confirm = new Gate(donePayment());
+        when(tossClient.confirm(any())).thenAnswer(confirm);
+        Gate lookup = new Gate(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
+        when(tossClient.getPaymentByOrderId(order.getOrderUid())).thenAnswer(lookup);
+
+        try {
+            Future<?> expiration = executor.submit(() -> orderService.expireIfStale(order.getOrderId()));
+            lookup.awaitArrival();
+
+            Future<Result> approval = executor.submit(this::approve);
+            confirm.awaitArrival();
+
+            lookup.release();
+            get(expiration);
+            assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+            assertStock(RESERVED_STOCK);
+
+            confirm.release();
+            assertThat(get(approval).status()).isEqualTo(200);
+            assertPaid();
+            assertStock(RESERVED_STOCK);
+        } finally {
+            lookup.release();
+            confirm.release();
+        }
     }
 
     // 스케줄러가 조회하는 사이에 승인이 끝난 경우: 늦게 도착한 "결제 없음"으로 만료시키지 않음
@@ -441,6 +474,125 @@ class OrderPaymentOverlapTest {
         assertThat(get(approval).status()).isEqualTo(approved ? 200 : 400);
         assertThat(savedOrder().getOrderStatus()).isEqualTo(approved ? OrderStatus.PAID : OrderStatus.FAILED);
         assertStock(approved ? RESERVED_STOCK : RESTORED_STOCK);
+    }
+
+    // ⑦ 승인 결과를 확정할 수 없을 때(Uncertain) PAYING 유지 → 환불 없는 취소·삭제·수량 변경·중복 승인 차단 (버그 A)
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TIMEOUT", "IN_PROGRESS", "NOT_FOUND"})
+    void uncertainApproval_keepsPaying_andBlocksCancelDeletePatchAndRetry(String lookupCase) throws Exception{
+        when(tossClient.confirm(any())).thenThrow(new ResourceAccessException("Read timed out"));
+        stubUncertainLookup(lookupCase);
+
+        Result approval = approve();
+        assertThat(approval.status()).as(approval.body()).isEqualTo(502);
+        assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+        assertStock(RESERVED_STOCK);
+
+        assertRejected(cancel(), "PAYING");
+        assertRejected(patchQuantity(5L), "PAYING");
+        assertRejected(deleteOrder(), "PAYING");
+        assertRejected(approve(), "PAYING");
+
+        verify(tossClient, never()).cancel(anyString(), anyString(), anyString());
+        verify(tossClient, times(1)).confirm(any());
+        Order saved = savedOrder();
+        assertThat(saved.getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+        assertThat(saved.getTotalOrderPrice()).isEqualTo(AMOUNT);
+        assertStock(RESERVED_STOCK);
+    }
+
+    // 승인 결과 불명(PAYING 유지) 뒤 복구 스케줄러가 토스 승인(DONE)을 확인하면 PAID로 전환되고, 그 뒤 취소는 반드시 토스 환불을 거침
+    @Test
+    void uncertainApproval_recoveredAsPaid_thenCancelRefundsWithToss() throws Exception{
+        when(tossClient.confirm(any())).thenThrow(new ResourceAccessException("Read timed out"));
+        Payment done = donePayment();
+        when(tossClient.getPaymentByOrderId(order.getOrderUid()))
+                .thenThrow(new ResourceAccessException("Connect timed out"))
+                .thenReturn(done);
+        Payment refunded = payment("CANCELED");
+        when(tossClient.cancel(anyString(), anyString(), anyString())).thenReturn(refunded);
+
+        assertThat(approve().status()).isEqualTo(502);
+        assertRejected(cancel(), "PAYING");
+        verify(tossClient, never()).cancel(anyString(), anyString(), anyString());
+
+        orderService.recoverStalePaying(order.getOrderId());
+        assertPaid();
+        assertStock(RESERVED_STOCK);
+
+        assertThat(cancel().status()).isEqualTo(200);
+        verifyRefundRequestedOnce();
+        assertCanceledAndRestoredOnce();
+    }
+
+    // 승인 결과 불명(PAYING 유지) 뒤 복구 스케줄러가 미결제(NOT_FOUND_PAYMENT)를 확인하면 EXPIRED + 재고 1회 복구
+    @Test
+    void uncertainApproval_recoveredAsExpired_restoresStockOnce() throws Exception{
+        when(tossClient.confirm(any())).thenThrow(new ResourceAccessException("Connect timed out"));
+        when(tossClient.getPaymentByOrderId(order.getOrderUid()))
+                .thenReturn(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
+
+        assertThat(approve().status()).isEqualTo(502);
+        assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+        assertStock(RESERVED_STOCK);
+
+        orderService.recoverStalePaying(order.getOrderId());
+        orderService.recoverStalePaying(order.getOrderId());
+
+        assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertStock(RESTORED_STOCK);
+        assertRejected(cancel(), "EXPIRED");
+        assertRejected(approve(), "EXPIRED");
+        verify(tossClient, never()).cancel(anyString(), anyString(), anyString());
+    }
+
+    // 주문을 만든 지 30분이 넘었더라도 방금 승인을 시작한(PAYING, updatedAt 최신) 주문은 두 스케줄러 모두 건드리지 않음 (버그 B)
+    @Test
+    void schedulers_leavePayingOrderThatJustStartedApprovalAfter30Minutes() throws Exception{
+        jdbcTemplate.update("update orders set created_at = ? where order_id = ?",
+                LocalDateTime.now().minusMinutes(35), order.getOrderId());
+
+        Gate confirm = new Gate(donePayment());
+        when(tossClient.confirm(any())).thenAnswer(confirm);
+        when(tossClient.getPaymentByOrderId(order.getOrderUid()))
+                .thenReturn(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
+
+        OrderExpirationScheduler scheduler = new OrderExpirationScheduler(orderService);
+        ReflectionTestUtils.setField(scheduler, "pendingExpirationMinutes", 30L);
+        ReflectionTestUtils.setField(scheduler, "payingRecoveryMinutes", 10L);
+
+        try {
+            Future<Result> approval = executor.submit(this::approve);
+            confirm.awaitArrival();
+
+            scheduler.expireStalePendingOrders();
+            scheduler.recoverStalePayingOrders();
+            verify(tossClient, never()).getPaymentByOrderId(any());
+            assertThat(savedOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYING);
+            assertStock(RESERVED_STOCK);
+
+            confirm.release();
+            assertThat(get(approval).status()).isEqualTo(200);
+            assertPaid();
+            assertStock(RESERVED_STOCK);
+        } finally {
+            confirm.release();
+        }
+    }
+
+    private void stubUncertainLookup(String lookupCase){
+        switch(lookupCase){
+            case "TIMEOUT" -> when(tossClient.getPaymentByOrderId(order.getOrderUid()))
+                    .thenThrow(new ResourceAccessException("Connect timed out"));
+            case "IN_PROGRESS" -> {
+                Payment inProgress = payment("IN_PROGRESS");
+                when(tossClient.getPaymentByOrderId(order.getOrderUid())).thenReturn(inProgress);
+            }
+            case "NOT_FOUND" -> when(tossClient.getPaymentByOrderId(order.getOrderUid()))
+                    .thenReturn(new TossError("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."));
+            default -> throw new IllegalArgumentException("Unknown lookupCase: " + lookupCase);
+        }
     }
 
     // 요청

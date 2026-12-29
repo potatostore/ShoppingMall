@@ -50,6 +50,22 @@ class OrderExpirationSchedulerTest {
     }
 
     @Test
+    void recoversEachPayingOrder_andContinuesAfterFailure(){
+        ReflectionTestUtils.setField(scheduler, "payingRecoveryMinutes", 10L);
+        when(orderService.findStalePayingOrderIds(any(LocalDateTime.class), anyInt())).thenReturn(List.of(1L, 2L, 3L));
+        doThrow(new RuntimeException("db error")).when(orderService).recoverStalePaying(2L);
+
+        LocalDateTime before = LocalDateTime.now().minusMinutes(10);
+        scheduler.recoverStalePayingOrders();
+        LocalDateTime after = LocalDateTime.now().minusMinutes(10);
+
+        verify(orderService).findStalePayingOrderIds(argThat(t -> !t.isBefore(before) && !t.isAfter(after)), eq(100));
+        verify(orderService).recoverStalePaying(1L);
+        verify(orderService).recoverStalePaying(2L);
+        verify(orderService).recoverStalePaying(3L);
+    }
+
+    @Test
     void recoversEachCancelingOrder_andContinuesAfterFailure(){
         ReflectionTestUtils.setField(scheduler, "cancelRecoveryMinutes", 10L);
         when(orderService.findStaleCancelingOrderIds(any(LocalDateTime.class), anyInt())).thenReturn(List.of(1L, 2L, 3L));
