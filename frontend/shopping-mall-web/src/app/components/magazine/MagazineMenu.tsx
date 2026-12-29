@@ -5,12 +5,14 @@ import { useEffect, useRef, useState } from "react";
 
 export default function MagazineMenu({
     pageLabel,
+    dark = false,
     isLoggedIn,
     showIndexButton,
     onJumpIndex,
     onJumpCover,
 }: {
     pageLabel: string | null;
+    dark?: boolean;
     isLoggedIn: boolean;
     showIndexButton: boolean;
     onJumpIndex: () => void;
@@ -46,11 +48,18 @@ export default function MagazineMenu({
     ];
 
     return (
-        <div ref={rootRef} className="absolute right-2 top-2 z-30 flex items-center gap-1.5 book:right-4 book:top-2">
+        <div
+            ref={rootRef}
+            className={`absolute right-2 top-[6px] z-30 flex items-center gap-2.5 ${
+                dark ? "text-on-ink" : "text-ink"
+            }`}
+        >
             {pageLabel && (
                 <span
                     aria-hidden="true"
-                    className="flex h-11 items-center border border-ink/20 bg-background/90 px-2.5 text-xs tabular-nums text-ink-secondary"
+                    className={`pt-0.5 text-[13px] leading-[18px] tabular-nums ${
+                        dark ? "text-on-ink" : "text-ink-secondary"
+                    }`}
                 >
                     {pageLabel}
                 </span>
@@ -59,7 +68,7 @@ export default function MagazineMenu({
                 <button
                     type="button"
                     onClick={onJumpIndex}
-                    className="h-11 cursor-pointer border border-ink/20 bg-background/90 px-3 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-on-ink"
+                    className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center px-2 text-[13px] font-medium underline-offset-4 hover:underline"
                 >
                     목차
                 </button>
@@ -71,16 +80,16 @@ export default function MagazineMenu({
                 aria-expanded={open}
                 aria-controls="magazine-menu"
                 aria-label={open ? "메뉴 닫기" : "메뉴 열기"}
-                className="relative flex h-11 w-11 cursor-pointer items-center justify-center border border-ink/20 bg-background/90 transition-colors hover:border-ink"
+                className="relative flex h-12 w-12 cursor-pointer items-center justify-center"
             >
                 <span
-                    className={`absolute left-3 right-3 top-1/2 h-px bg-ink transition-transform duration-200 ${
-                        open ? "rotate-45" : "-translate-y-[3px]"
+                    className={`absolute left-3 h-px w-6 bg-current transition-transform duration-200 ${
+                        open ? "top-[23px] rotate-45" : "top-[20px]"
                     }`}
                 />
                 <span
-                    className={`absolute left-3 right-3 top-1/2 h-px bg-ink transition-transform duration-200 ${
-                        open ? "-rotate-45" : "translate-y-[3px]"
+                    className={`absolute left-3 h-px w-6 bg-current transition-transform duration-200 ${
+                        open ? "top-[23px] -rotate-45" : "top-[27px]"
                     }`}
                 />
             </button>
@@ -88,7 +97,7 @@ export default function MagazineMenu({
             {open && (
                 <nav
                     id="magazine-menu"
-                    className="absolute right-0 top-12 z-30 min-w-44 border border-line-strong bg-background py-1 text-sm text-ink"
+                    className="absolute right-3 top-13 z-30 min-w-44 border border-line-strong bg-background py-1 text-sm text-ink"
                 >
                     <button
                         type="button"

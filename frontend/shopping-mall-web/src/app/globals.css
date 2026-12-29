@@ -31,9 +31,9 @@
   --color-on-ink: var(--bg);
   /* 글꼴은 역할 이름으로만 쓴다 (규칙집 3장). 글꼴을 바꿀 때는 layout.tsx 와 이 세 줄만 고친다 */
   --font-sans: var(--font-ibm-plex-kr), -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-  --font-display: var(--font-noto-serif-kr), "AppleMyungjo", serif;
+  --font-display: var(--font-diphylleia), "AppleMyungjo", serif;
   /* 영어로 남긴 제목·인용구 전용 (한글은 제목용 글꼴로 넘어간다) */
-  --font-display-latin: var(--font-bodoni-moda), var(--font-noto-serif-kr), serif;
+  --font-display-latin: var(--font-bodoni-moda), var(--font-diphylleia), serif;
 }
 
 html {

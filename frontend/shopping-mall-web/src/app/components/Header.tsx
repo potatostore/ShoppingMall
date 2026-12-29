@@ -11,7 +11,7 @@ export default async function Header() {
     return (
         <header className="sticky top-0 z-30 border-b border-line bg-background/95 backdrop-blur-sm">
             <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-                <Link href="/" className="inline-flex min-h-11 items-center font-display text-xl font-bold text-ink">
+                <Link href="/" className="inline-flex min-h-11 items-center font-display text-[22px] font-normal text-ink">
                     {SITE.name}
                 </Link>
 
