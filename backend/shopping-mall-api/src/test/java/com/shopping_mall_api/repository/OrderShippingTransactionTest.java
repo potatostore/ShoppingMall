@@ -7,11 +7,15 @@ import com.shopping_mall_api.dto.order.OrderResponseDTO;
 import com.shopping_mall_api.dto.order.ShippingInfoResponseDTO;
 import com.shopping_mall_api.dto.order.orderItem.OrderItemCreateDTO;
 import com.shopping_mall_api.dto.product.productDetail.ProductDetailCreateDTO;
+import com.shopping_mall_api.entity.order.Order;
+import com.shopping_mall_api.entity.order.OrderItem;
+import com.shopping_mall_api.entity.order.OrderStatus;
 import com.shopping_mall_api.entity.product.Product;
 import com.shopping_mall_api.entity.user.User;
 import com.shopping_mall_api.global.client.toss.TossClient;
 import com.shopping_mall_api.global.config.JpaAuditingConfig;
 import com.shopping_mall_api.global.exception.ErrorCode;
+import com.shopping_mall_api.global.exception.GlobalShoppingMallException;
 import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.repository.address.AddressRepository;
 import com.shopping_mall_api.repository.order.OrderRepository;
@@ -110,19 +114,36 @@ class OrderShippingTransactionTest {
                 .isEqualTo(expected);
     }
 
-    // addressId 없이 만든 주문(지금 화면, 기존 주문)은 shippingInfo가 null. 조회·취소도 그대로
     @Test
-    void orderWithoutAddress_hasNullShippingInfo_andCanBeCanceled(){
+    void createOrder_withoutAddressId_returns400_andStockIsUnchanged(){
         Long userId = saveUser("no-address@gmail.com");
         Long productId = saveProduct();
 
-        OrderResponseDTO created = orderService.createOrder(userId, order(productId, null, "문 앞"));
+        GlobalShoppingMallException e = assertThrows(GlobalShoppingMallException.class,
+                () -> orderService.createOrder(userId, order(productId, null, "문 앞")));
 
-        assertThat(created.getShippingInfo()).isNull();
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+        assertThat(e.getMessage()).isEqualTo("addressId must not be null");
+        assertThat(stock(productId)).isEqualTo(10L);
+        assertThat(orderRepository.count()).isZero();
+    }
+
+    // 배송지 필수 전환 이전에 저장된 기존 주문(shippingInfo == null)은 조회·취소가 그대로 동작
+    @Test
+    void legacyOrderWithoutShippingInfo_stillLoadsAndCanBeCanceled(){
+        Long userId = saveUser("legacy-no-address@gmail.com");
+        Long productId = saveProduct();
+        Order legacy = orderRepository.save(Order.builder()
+                .user(userRepository.findById(userId).orElseThrow())
+                .orderItemList(List.of(new OrderItem(productId, "감자", 1000L, 1L)))
+                .orderStatus(OrderStatus.PENDING)
+                .shippingInfo(null)
+                .build());
+
         assertThat(orderService.getOrdersWithUserId(userId)).singleElement()
                 .satisfies(found -> assertThat(found.getShippingInfo()).isNull());
-        orderService.cancelOrder(userId, created.getOrderId(), null);
-        assertThat(stock(productId)).isEqualTo(10L);
+        orderService.cancelOrder(userId, legacy.getOrderId(), null);
+        assertThat(stock(productId)).isEqualTo(11L);
     }
 
     @Test

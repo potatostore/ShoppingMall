@@ -62,6 +62,7 @@ public class OrderControllerTest {
 
         OrderCreateDTO orderCreateDTO = OrderCreateDTO.builder()
                 .orderItemCreateDTOList(List.of(orderItemCreateDTO))
+                .addressId(1L)
                 .build();
 
         OrderItemResponseDTO orderItemResponseDTO = new OrderItemResponseDTO(
@@ -135,10 +136,38 @@ public class OrderControllerTest {
     }
 
     @Test
+    void createOrder_missingAddressId_returns400() throws Exception{
+        mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"orderItemCreateDTOList":[{"productId":1,"quantity":1}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.message").value("addressId must not be null"));
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
+    void createOrder_nullAddressId_returns400() throws Exception{
+        mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"orderItemCreateDTOList":[{"productId":1,"quantity":1}],"addressId":null}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.message").value("addressId must not be null"));
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
     void createOrder_tooLongDeliveryRequest_returns400() throws Exception{
         mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"orderItemCreateDTOList\":[{\"productId\":1,\"quantity\":1}],\"deliveryRequest\":\""
+                        .content("{\"orderItemCreateDTOList\":[{\"productId\":1,\"quantity\":1}],\"addressId\":1,\"deliveryRequest\":\""
                                 + "a".repeat(101) + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("deliveryRequest must be at most 100 characters"));
@@ -148,19 +177,14 @@ public class OrderControllerTest {
 
     @Test
     void createOrder_EmptyOrderItemListTest() throws Exception{
-        OrderResponseDTO orderResponseDTO = new OrderResponseDTO(
-                1L,
-                1L,
-                List.of(),
-                20260908L,
-                OrderStatus.PENDING,
-                LocalDateTime.of(2026, 9, 8, 12, 0),
-                null
-        );
+        OrderCreateDTO emptyItems = OrderCreateDTO.builder()
+                .orderItemCreateDTOList(List.of())
+                .addressId(1L)
+                .build();
 
         mockMvc.perform(post(ApiURLNames.orderURL + ApiURLNames.createOrderURL)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(orderResponseDTO)))
+                    .content(objectMapper.writeValueAsString(emptyItems)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value("error"))
                 .andExpect(jsonPath("$.message").value("orderItemCreateDTOList must have 1 orderItemCreateDTO at least"));
