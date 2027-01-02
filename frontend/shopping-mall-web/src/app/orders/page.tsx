@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SERVER_API_URL, reissuePagePath } from "@/lib/api";
 import type { ShippingInfo } from "@/lib/address";
+import { formatKstDate } from "@/lib/date";
 import ActionLink from "../components/ui/ActionLink";
 import EmptyState from "../components/ui/EmptyState";
 import StatusBanner from "../components/ui/StatusBanner";
@@ -55,10 +56,9 @@ type Product = {
     price: number;
 };
 
-// createdAt 은 시간대 없는 서버 시각이라 Date 로 바꾸지 않고 날짜 글자만 쓴다.
-// 서버 시간대 설정에 따라 9시간 어긋날 수 있어 시각은 보여 주지 않는다
+// createdAt 은 UTC("...Z") 시각이라 한국 시간(Asia/Seoul) 날짜로 바꿔 보여 준다
 function formatOrderDate(createdAt?: string | null) {
-    return createdAt ? createdAt.slice(0, 10).replaceAll("-", ".") : undefined;
+    return formatKstDate(createdAt);
 }
 
 async function getMyOrders(): Promise<{ status: number; orders: Order[] | null }> {
