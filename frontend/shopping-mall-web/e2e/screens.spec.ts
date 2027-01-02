@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // 화면마다 "데이터까지 제대로 나왔을 때만 보이는 글자" 하나를 확인한다. 픽셀 비교는 하지 않는다
 const SCREENS = [
-    { name: "1-home", path: "/", text: "흑백으로 읽는 겨울", signedIn: false, fullPage: false },
+    { name: "1-home", path: "/", text: "해가 진 뒤", signedIn: false, fullPage: false },
     { name: "2-products", path: "/products", text: "울 블렌드 롱 코트", signedIn: false, fullPage: true },
     { name: "3-product-detail", path: "/products/1", text: "장바구니 담기", signedIn: true, fullPage: true },
     { name: "4-cart", path: "/cart", text: "울 블렌드 롱 코트", signedIn: true, fullPage: true },

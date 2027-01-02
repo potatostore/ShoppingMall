@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { COMPANY, ISSUE, LOOKS } from "./content";
+import { COMPANY, ISSUE } from "./content";
 
 // 뒤표지 장식용 바코드 (읽히는 정보가 아니므로 숨김)
 function Barcode() {
@@ -25,7 +25,7 @@ export function BackCoverPage() {
         <section className="relative flex h-full w-full flex-col justify-between bg-background p-7 text-ink sm:p-10 lg:p-12">
             <header className="flex items-start justify-between gap-4 border-b border-line-strong pb-5">
                 <div>
-                    <p className="font-display text-2xl font-bold text-ink">{ISSUE.masthead}</p>
+                    <p className="font-display text-2xl font-normal text-ink">{ISSUE.masthead}</p>
                     <p className="mt-1 text-xs text-ink-muted">
                         {ISSUE.issueNo} · {ISSUE.season}
                     </p>
@@ -35,7 +35,7 @@ export function BackCoverPage() {
 
             <div className="my-auto max-w-md py-8">
                 <p className="text-xs text-ink-muted">발행 정보</p>
-                <p className="mt-4 font-display text-3xl font-bold leading-snug text-ink sm:text-4xl">
+                <p className="mt-4 font-display text-3xl font-normal leading-snug text-ink sm:text-4xl">
                     “{ISSUE.manifestoQuote}”
                 </p>
                 <p className="mt-5 text-sm leading-relaxed text-ink-secondary">{ISSUE.manifestoBody}</p>
@@ -71,81 +71,63 @@ export function BackCoverPage() {
     );
 }
 
-// 잡지 앞표지 (검정 실사 화보 + 큰 흰색 제호 + 표지 문구)
+// 잡지 앞표지 (방향 A: 전면 화보 + 큰 명조 제호·호 제목 + 전체 폭 흰색 주요 버튼)
 export function FrontCoverPage({ onOpen }: { onOpen?: () => void }) {
     return (
         <section className="relative h-full w-full overflow-hidden bg-ink text-on-ink">
-            {/* 표지 한 장만 우선 로딩한다 (규칙집 4장) */}
+            {/* 표지 한 장만 우선 로딩한다 (규칙집 4장 10번) */}
             <Image
                 src={ISSUE.coverImage}
                 alt={ISSUE.coverAlt}
                 fill
                 priority
                 sizes="(min-aspect-ratio: 1/1) 50vw, 100vw"
-                className="translate-y-[8%] scale-[1.15] object-cover object-top"
+                className="origin-top translate-y-[5%] scale-[1.48] object-cover object-top book:scale-[1.36]"
             />
 
-            {/* 위·아래 글자를 읽을 수 있게 깔아 두는 어둠 */}
+            {/* 상단 사진 경계와 흰 글자 대비 보호 */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-52 bg-gradient-to-b from-ink/85 via-ink/35 to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-linear-to-b from-ink via-ink/45 via-45% to-ink/0"
             />
+            {/* 하단 제목·부제 대비용 어두운 그라데이션 가림막 (규칙집 6장 3번) */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-ink/90 via-ink/45 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[47%] min-h-[360px] bg-linear-to-b from-ink/0 via-ink/88 via-45% to-ink"
             />
 
-            <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-8 lg:p-10">
+            <div className="relative z-10 flex h-full flex-col justify-between px-5 pb-6 pt-[22px]">
                 <div>
-                    <div className="flex items-center justify-between gap-3 border-b border-on-ink/25 pb-2.5 pr-28 text-[11px] text-on-ink/80">
-                        <span>{ISSUE.issueNo}</span>
-                        <span>{ISSUE.season}</span>
-                        <span>{ISSUE.city}</span>
-                    </div>
-
-                    <h1 className="mt-3 select-none text-center font-display text-[clamp(3rem,10vw,7rem)] font-black leading-[0.95] text-on-ink">
+                    <p className="pr-28 text-[13px] leading-[18px] text-on-ink">
+                        {ISSUE.issueNo} · {ISSUE.season}
+                    </p>
+                    <h1 className="mt-3.5 select-none text-center font-display text-[clamp(3.25rem,17vw,4.125rem)] font-normal leading-[1.15] text-on-ink book:text-[clamp(3.5rem,5.2vw,4.75rem)]">
                         {ISSUE.masthead}
                     </h1>
                 </div>
 
-                <div className="my-auto flex items-center justify-between gap-4 py-4">
-                    <div className="max-w-[180px] border-l border-on-ink/70 pl-3 sm:max-w-[210px]">
-                        <p className="text-xs text-on-ink/75">표지 이야기</p>
-                        <p className="mt-1 font-display text-lg font-bold leading-tight text-on-ink sm:text-xl">
-                            {ISSUE.coverHeadline}
-                        </p>
-                        <p className="mt-1.5 text-xs leading-snug text-on-ink/85">{ISSUE.coverSubline}</p>
-                    </div>
-
-                    <div className="hidden max-w-[180px] border-r border-on-ink/40 pr-3 text-right sm:block">
-                        <p className="text-xs text-on-ink/75">이번 호</p>
-                        <ul className="mt-1.5 space-y-1 text-xs text-on-ink/90">
-                            {LOOKS.map((look) => (
-                                <li key={look.number}>
-                                    <span className="tabular-nums">{look.number}</span> · {look.kicker}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                </div>
-
-                <div className="flex items-end justify-between gap-4 border-t border-on-ink/25 pt-4">
-                    <div>
-                        <p className="text-xs text-on-ink/75">화보로 고르는 옷</p>
-                        <p className="mt-1 font-display text-lg font-bold text-on-ink sm:text-xl">
-                            {ISSUE.manifestoQuote}
-                        </p>
-                    </div>
-
-                    {onOpen && (
+                <div>
+                    <p className="font-display text-[clamp(2.75rem,13.8vw,3.375rem)] font-normal leading-[1.15] text-on-ink book:text-[3.375rem]">
+                        {ISSUE.coverHeadline}
+                    </p>
+                    <p className="mt-3.5 text-[15px] leading-[22px] text-on-ink">
+                        {ISSUE.coverSubline}
+                    </p>
+                    {onOpen ? (
                         <button
                             type="button"
                             onClick={onOpen}
-                            className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 border border-on-ink bg-on-ink px-4 text-sm font-medium text-ink transition-colors hover:bg-transparent hover:text-on-ink"
+                            className="mt-8 flex h-14 w-full cursor-pointer items-center justify-center bg-on-ink text-base font-medium text-ink transition-opacity hover:opacity-90"
                         >
-                            <span>펼쳐 보기</span>
-                            <span aria-hidden>→</span>
+                            펼쳐 보기
                         </button>
+                    ) : (
+                        <div
+                            aria-hidden="true"
+                            className="mt-8 flex h-14 w-full items-center justify-center bg-on-ink text-base font-medium text-ink"
+                        >
+                            펼쳐 보기
+                        </div>
                     )}
                 </div>
             </div>

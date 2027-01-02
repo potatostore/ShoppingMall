@@ -2,8 +2,10 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SERVER_API_URL, reissuePagePath } from "@/lib/api";
+import ActionLink from "../components/ui/ActionLink";
 import EmptyState from "../components/ui/EmptyState";
 import PageShell from "../components/ui/PageShell";
+import StatusBanner from "../components/ui/StatusBanner";
 import ProfileEditor from "./ProfileEditor";
 
 const userApiUrl = `${SERVER_API_URL}/users`;
@@ -51,17 +53,26 @@ export default async function ProfilePage({
 
     if (!profile) {
         return (
-            <PageShell eyebrow="계정" title="내 정보" size="md">
-                <EmptyState
-                    title={status === 401 ? "로그인이 필요합니다." : "회원 정보를 불러오지 못했습니다."}
-                    description={
-                        status === 401
-                            ? "내 정보를 확인하려면 로그인해 주세요."
-                            : "잠시 후 다시 시도해 주세요."
-                    }
-                    actionHref={status === 401 ? "/login" : "/"}
-                    actionLabel={status === 401 ? "로그인하러 가기" : "매거진으로"}
-                />
+            <PageShell title="내 정보" size="md">
+                {status === 401 ? (
+                    <EmptyState
+                        title="로그인이 필요합니다."
+                        description="내 정보를 확인하려면 로그인해 주세요."
+                        actionHref="/login"
+                        actionLabel="로그인하러 가기"
+                    />
+                ) : (
+                    <StatusBanner
+                        tone="error"
+                        action={
+                            <ActionLink href="/profile" variant="secondary">
+                                다시 시도
+                            </ActionLink>
+                        }
+                    >
+                        회원 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+                    </StatusBanner>
+                )}
             </PageShell>
         );
     }

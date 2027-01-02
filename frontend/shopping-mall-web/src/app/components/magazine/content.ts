@@ -31,12 +31,12 @@ export const MODEL_SPAN: ModelSpan = { left: 0.3, right: 0.7 };
 export const ISSUE = {
     masthead: SITE.name,
     issueNo: "제1호",
-    season: "2026 가을·겨울",
+    season: "2026 겨울",
     city: "서울",
     coverImage: "/magazine/look-3.jpg",
-    coverAlt: "검은 스튜디오에서 짙은 작업 재킷과 흰 티셔츠, 회색 데님을 입고 선 표지 모델",
-    coverHeadline: "흑백으로 읽는 겨울",
-    coverSubline: "형태와 질감만으로 완성한 네 가지 겨울 실루엣",
+    coverAlt: "짙은 작업 재킷과 흰 티셔츠, 회색 데님을 입은 모델",
+    coverHeadline: "해가 진 뒤",
+    coverSubline: "워크 재킷과 데님, 네 벌",
     manifestoQuote: "색은 덜고, 선은 또렷하게.",
     manifestoBody:
         "장식을 덜어낸 자리에는 원단의 결, 어깨의 각도, 그리고 옷을 입은 사람의 태도만 남습니다. 이번 호는 흑과 백의 경계 위에서 겨울 옷의 본질을 기록합니다.",

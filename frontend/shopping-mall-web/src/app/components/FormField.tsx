@@ -9,25 +9,27 @@ type FormFieldProps = InputHTMLAttributes<HTMLInputElement> & {
 
 export default function FormField({ id, label, hint, error, className = "", ...inputProps }: FormFieldProps) {
     return (
-        <div className="flex flex-col gap-1.5">
-            <label htmlFor={id} className="text-xs font-medium tracking-tight text-ink">
+        <div className="flex flex-col">
+            <label htmlFor={id} className="text-xs leading-[18px] text-ink-secondary">
                 {label}
             </label>
-            {/* 모바일 16px(자동 확대 방지), 포커스는 2px 표시 (규칙집 3장 8번, 7장 2번) */}
+            {/* 모바일·데스크톱 공통 16px, 아래 밑줄 직각형, 포커스 2px 표시 (규칙집 3장 8번, 7장 2번, 8장) */}
             <input
                 id={id}
                 aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
                 aria-invalid={error ? true : undefined}
-                className={`h-11 border ${error ? "border-danger" : "border-line"} bg-background px-3.5 text-base text-ink transition-colors placeholder:text-ink-muted read-only:bg-surface focus:border-line-strong focus:outline-2 focus:outline-offset-[-1px] focus:outline-ink sm:text-sm ${className}`}
+                className={`h-11 rounded-none border-0 ${
+                    error ? "border-b-2 border-danger" : "border-b border-ink"
+                } bg-transparent px-0 text-base text-ink transition-colors placeholder:text-ink-muted read-only:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${className}`}
                 {...inputProps}
             />
             {error ? (
-                <p id={`${id}-error`} className="text-xs text-danger">
+                <p id={`${id}-error`} role="alert" className="mt-1 text-[13px] leading-5 text-danger">
                     {error}
                 </p>
             ) : (
                 hint && (
-                    <p id={`${id}-hint`} className="text-xs text-ink-muted">
+                    <p id={`${id}-hint`} className="mt-1 text-xs leading-[18px] text-ink-muted">
                         {hint}
                     </p>
                 )
