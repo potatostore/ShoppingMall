@@ -5,7 +5,6 @@ import { authFetch } from "@/lib/api";
 import { formatPhone, toPhoneDigits, type Address } from "@/lib/address";
 import { MESSAGES } from "@/lib/messages";
 import FormField from "../components/FormField";
-import Button from "../components/ui/Button";
 import StatusBanner from "../components/ui/StatusBanner";
 import PostcodeSearch from "./PostcodeSearch";
 import { ADDRESS_API_URL } from "./useAddressBook";
@@ -58,7 +57,7 @@ export default function AddressForm({ address, addressCount, onSaved, onNotFound
 
     const validate = (): Errors => {
         const found: Errors = {};
-        const searchFirst = "우편번호 찾기로 주소를 선택해 주세요.";
+        const searchFirst = "주소 찾기로 주소를 선택해 주세요.";
 
         if (!values.recipientName.trim()) found.recipientName = "받는 사람 이름을 입력해 주세요.";
         if (!/^010\d{8}$/.test(toPhoneDigits(values.phoneNumber))) {
@@ -127,41 +126,61 @@ export default function AddressForm({ address, addressCount, onSaved, onNotFound
     };
 
     return (
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 border border-line p-4">
-            <h3 className="text-sm font-semibold text-ink">{address ? "배송지 수정" : "새 배송지"}</h3>
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 pt-1">
+            {(address || addressCount > 0) && (
+                <h3 className="text-[13px] font-medium text-ink-secondary">
+                    {address ? "배송지 수정" : "새 배송지"}
+                </h3>
+            )}
 
-            <FormField
-                id="address-label"
-                label="배송지 이름 (선택)"
-                placeholder="집, 회사"
-                maxLength={20}
-                value={values.label}
-                onChange={(e) => update({ label: e.target.value })}
-            />
-            <FormField
-                id="address-recipientName"
-                label="받는 사람"
-                autoComplete="name"
-                maxLength={50}
-                value={values.recipientName}
-                error={errors.recipientName}
-                onChange={(e) => update({ recipientName: e.target.value })}
-            />
-            <FormField
-                id="address-phoneNumber"
-                label="휴대폰 번호"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel-national"
-                placeholder="010-1234-5678"
-                value={values.phoneNumber}
-                error={errors.phoneNumber}
-                onChange={handlePhoneChange}
-            />
+            <div className="grid grid-cols-2 gap-3">
+                <FormField
+                    id="address-recipientName"
+                    label="받는 사람"
+                    autoComplete="name"
+                    placeholder="홍길동"
+                    maxLength={50}
+                    value={values.recipientName}
+                    error={errors.recipientName}
+                    onChange={(e) => update({ recipientName: e.target.value })}
+                />
+                <FormField
+                    id="address-phoneNumber"
+                    label="휴대폰 번호"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    placeholder="010-0000-0000"
+                    value={values.phoneNumber}
+                    error={errors.phoneNumber}
+                    onChange={handlePhoneChange}
+                />
+            </div>
 
-            <Button variant="secondary" fullWidth onClick={() => setSearching(true)} disabled={searching}>
-                우편번호 찾기
-            </Button>
+            <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                    <FormField
+                        id="address-zipCode"
+                        label="우편번호"
+                        inputMode="numeric"
+                        autoComplete="postal-code"
+                        placeholder="12345"
+                        readOnly={!manual}
+                        value={values.zipCode}
+                        error={errors.zipCode}
+                        onChange={(e) => update({ zipCode: e.target.value.replace(/\D/g, "").slice(0, 5) })}
+                    />
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setSearching(true)}
+                    disabled={searching}
+                    className="mt-[18px] inline-flex h-11 w-[120px] shrink-0 cursor-pointer items-center justify-center border border-ink bg-background text-sm font-medium text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                    주소 찾기
+                </button>
+            </div>
+
             {searching && (
                 <PostcodeSearch
                     onSelect={({ zipCode, address1 }) => {
@@ -182,19 +201,10 @@ export default function AddressForm({ address, addressCount, onSaved, onNotFound
             )}
 
             <FormField
-                id="address-zipCode"
-                label="우편번호"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                readOnly={!manual}
-                value={values.zipCode}
-                error={errors.zipCode}
-                onChange={(e) => update({ zipCode: e.target.value.replace(/\D/g, "").slice(0, 5) })}
-            />
-            <FormField
                 id="address-address1"
                 label="주소"
                 autoComplete="address-line1"
+                placeholder="주소 찾기로 입력됩니다"
                 maxLength={200}
                 readOnly={!manual}
                 value={values.address1}
@@ -210,29 +220,58 @@ export default function AddressForm({ address, addressCount, onSaved, onNotFound
                 value={values.address2}
                 onChange={(e) => update({ address2: e.target.value })}
             />
+            <FormField
+                id="address-label"
+                label="배송지 이름 (선택)"
+                placeholder="집, 회사"
+                maxLength={20}
+                value={values.label}
+                onChange={(e) => update({ label: e.target.value })}
+            />
 
             {!address && addressCount > 0 && (
-                <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
-                    <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-ink"
-                        checked={values.isDefault}
-                        onChange={(e) => update({ isDefault: e.target.checked })}
-                    />
-                    기본 배송지로 지정
+                <label className="-ml-3 inline-flex min-h-11 cursor-pointer items-center pr-2 text-sm text-ink">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+                        <input
+                            type="checkbox"
+                            className="peer sr-only"
+                            checked={values.isDefault}
+                            onChange={(e) => update({ isDefault: e.target.checked })}
+                        />
+                        <span
+                            aria-hidden="true"
+                            className="flex h-5 w-5 items-center justify-center border border-ink bg-background text-on-ink transition-colors peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
+                        >
+                            {values.isDefault && (
+                                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path d="M4 10l4 4 8-8" />
+                                </svg>
+                            )}
+                        </span>
+                    </span>
+                    <span>기본 배송지로 지정</span>
                 </label>
             )}
 
             {failure && <StatusBanner tone="error">{failure}</StatusBanner>}
 
-            <div className="flex gap-2">
-                <Button type="submit" variant="secondary" className="flex-1" disabled={submitting}>
+            <div className="flex items-center gap-3 pt-1">
+                <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center border border-ink bg-background px-5 text-sm font-medium text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45"
+                >
                     {submitting ? "저장 중..." : "배송지 저장"}
-                </Button>
+                </button>
                 {onCancel && (
-                    <Button variant="ghost" onClick={onCancel} disabled={submitting}>
+                    <button
+                        type="button"
+                        onClick={onCancel}
+                        disabled={submitting}
+                        className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center px-3 text-sm text-ink-secondary underline underline-offset-4 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
+                    >
                         닫기
-                    </Button>
+                    </button>
                 )}
             </div>
         </form>

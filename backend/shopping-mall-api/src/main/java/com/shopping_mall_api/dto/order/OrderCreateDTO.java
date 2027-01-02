@@ -21,7 +21,7 @@ public class OrderCreateDTO {
     @NotEmpty(message = "orderItemCreateDTOList must have 1 orderItemCreateDTO at least")
     private List<OrderItemCreateDTO> orderItemCreateDTOList;
 
-    // 내 주소록의 배송지 id. 화면이 바뀔 때까지는 없어도 주문 가능
+    @NotNull(message = "addressId must not be null")
     private Long addressId;
 
     @Size(max = 100, message = "deliveryRequest must be at most 100 characters")

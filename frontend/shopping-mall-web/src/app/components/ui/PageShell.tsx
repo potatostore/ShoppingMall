@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 type PageShellProps = {
+    /** 더 이상 화면에 표시하지 않는다 (방향 A: 작은 머리말 폐지, 규칙집 8장 PageShell). 기존 호출부 호환용 */
     eyebrow?: string;
     title: string;
     description?: string;
@@ -16,7 +17,6 @@ const WIDTH: Record<NonNullable<PageShellProps["size"]>, string> = {
 };
 
 export default function PageShell({
-    eyebrow,
     title,
     description,
     actions,
@@ -24,20 +24,11 @@ export default function PageShell({
     children,
 }: PageShellProps) {
     return (
-        <main className={`mx-auto w-full ${WIDTH[size]} px-5 py-10 sm:px-8 sm:py-14`}>
-            <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-line-strong pb-5">
+        <main className={`mx-auto w-full ${WIDTH[size]} px-5 pb-16 pt-4 sm:px-8 sm:pt-10`}>
+            <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    {eyebrow && (
-                        <p className="text-xs text-ink-muted">
-                            {eyebrow}
-                        </p>
-                    )}
-                    <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
-                        {title}
-                    </h1>
-                    {description && (
-                        <p className="mt-1.5 text-sm text-ink-secondary">{description}</p>
-                    )}
+                    <h1 className="font-display text-[40px] font-normal leading-[1.15] text-ink">{title}</h1>
+                    {description && <p className="mt-2 text-sm text-ink-secondary">{description}</p>}
                 </div>
                 {actions && <div className="flex items-center gap-3">{actions}</div>}
             </header>

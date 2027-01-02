@@ -38,7 +38,7 @@ export function IndexPage({
 
             <div className="my-auto py-6">
                 <div className="flex items-baseline justify-between border-b border-line-strong pb-3">
-                    <h2 className="font-display text-4xl font-bold text-ink sm:text-5xl">목차</h2>
+                    <h2 className="font-display text-4xl font-normal text-ink sm:text-5xl">목차</h2>
                     <span className="text-xs text-ink-muted">
                         화보 {looks.length}편 · 옷 {itemCount}벌
                     </span>
@@ -52,12 +52,12 @@ export function IndexPage({
                                 onClick={() => onJump?.(LOOK_TARGETS[idx] ?? 4)}
                                 className="group grid w-full cursor-pointer grid-cols-[2.75rem_1fr_auto] items-baseline gap-3 py-4 text-left transition-colors hover:bg-surface sm:px-2"
                             >
-                                <span className="font-display text-2xl font-bold tabular-nums text-ink sm:text-3xl">
+                                <span className="font-display text-2xl font-normal tabular-nums text-ink sm:text-3xl">
                                     {look.number}
                                 </span>
                                 <span className="min-w-0">
                                     <span className="block text-xs text-ink-muted">{look.kicker}</span>
-                                    <span className="mt-0.5 block truncate font-display text-base font-bold text-ink underline-offset-4 group-hover:underline sm:text-lg">
+                                    <span className="mt-0.5 block truncate text-base font-medium text-ink underline-offset-4 group-hover:underline sm:text-lg">
                                         {look.title}
                                     </span>
                                     <span className="mt-0.5 block truncate text-xs text-ink-secondary">
@@ -113,10 +113,10 @@ export function EditorialNotePage({
 
             <div className="my-auto flex flex-col justify-between gap-8 py-6">
                 <div className="grid gap-6 sm:grid-cols-[auto_1fr] sm:items-end">
-                    <p className="font-display text-7xl font-black leading-none tabular-nums text-ink sm:text-8xl">01</p>
+                    <p className="font-display text-7xl font-normal leading-none tabular-nums text-ink sm:text-8xl">01</p>
                     <div className="max-w-sm">
                         <p className="text-xs text-ink-muted">이번 호를 펴내며</p>
-                        <p className="mt-2 font-display text-xl font-bold leading-snug text-ink sm:text-2xl">
+                        <p className="mt-2 font-display text-xl font-normal leading-snug text-ink sm:text-2xl">
                             “{ISSUE.manifestoQuote}”
                         </p>
                         <p className="mt-3 text-sm leading-relaxed text-ink-secondary">{ISSUE.manifestoBody}</p>

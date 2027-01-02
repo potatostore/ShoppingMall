@@ -545,6 +545,12 @@ export default function Magazine({ isLoggedIn, looks }: { isLoggedIn: boolean; l
             : isBook === false
               ? `${sheetIndex + 1} / ${SHEET_PAGES.length}`
               : null;
+    const topRightDark =
+        isBook === true
+            ? bookPage === 0 || (bookPage >= 4 && looks[bookPage - 3]?.theme === "dark")
+            : isBook === false
+              ? page === 0 || (page >= 4 && looks[page - 4]?.theme === "dark")
+              : page === 0;
 
     return (
         <main className="magazine-root fixed inset-0 select-none overflow-hidden break-keep bg-ink [touch-action:pinch-zoom]">
@@ -553,6 +559,7 @@ export default function Magazine({ isLoggedIn, looks }: { isLoggedIn: boolean; l
             </p>
             <MagazineMenu
                 pageLabel={pageLabel}
+                dark={topRightDark}
                 isLoggedIn={isLoggedIn}
                 showIndexButton={page !== 0 && page !== 2}
                 onJumpIndex={() => goToPage(2)}
@@ -602,7 +609,9 @@ export default function Magazine({ isLoggedIn, looks }: { isLoggedIn: boolean; l
                             onMouseEnter={(e) => startHoverPeel("right", e.clientY)}
                             onMouseLeave={endHoverPeel}
                             onClick={(e) => turnPage(1, e.clientY < window.innerHeight * 0.45 ? "top" : "bottom")}
-                            className="absolute inset-y-0 right-0 z-20 w-14 cursor-pointer"
+                            className={`absolute right-0 top-16 z-20 w-14 cursor-pointer ${
+                                bookIndex === 0 ? "bottom-24" : "bottom-0"
+                            }`}
                         />
                     )}
                 </div>
@@ -631,7 +640,7 @@ export default function Magazine({ isLoggedIn, looks }: { isLoggedIn: boolean; l
                             isLoggedIn={isLoggedIn}
                         />
                     )}
-                    {/* 세로 화면은 넘길 수 있다는 것이 보이도록 화살표를 표시한다 (규칙집 6장 10번) */}
+                    {/* 세로 화면(표지 제외)은 넘길 수 있다는 것이 보이도록 화살표를 표시한다 */}
                     {sheetIndex > 0 && (
                         <button
                             type="button"
@@ -648,7 +657,7 @@ export default function Magazine({ isLoggedIn, looks }: { isLoggedIn: boolean; l
                             </span>
                         </button>
                     )}
-                    {sheetIndex < SHEET_PAGES.length - 1 && (
+                    {sheetIndex > 0 && sheetIndex < SHEET_PAGES.length - 1 && (
                         <button
                             type="button"
                             data-edge-turn

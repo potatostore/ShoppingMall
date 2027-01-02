@@ -12,7 +12,7 @@ import java.util.Optional;
 public interface CartRepository extends JpaRepository<Cart, Long> {
     public Optional<Cart> findByUserId(Long userId);
 
-    // 담기용: 장바구니 행을 커밋까지 잠금 (SELECT ... FOR UPDATE). 트랜잭션의 첫 조회여야 잠근 뒤의 최신 항목을 읽음
+    // 장바구니 변경(담기·수량 수정·상품 삭제·비우기)용: 장바구니 행을 커밋까지 잠금 (SELECT ... FOR UPDATE). 트랜잭션의 첫 조회여야 잠근 뒤의 최신 항목을 읽음
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Cart c where c.userId = :userId")
     public Optional<Cart> findByUserIdForUpdate(@Param("userId") Long userId);

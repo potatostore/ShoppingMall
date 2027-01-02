@@ -91,7 +91,8 @@ public class CartService {
         CheckConfig.npeCheck(userId, "userId");
         CheckConfig.npeCheck(cartUpdateDTO, "cartUpdateDTO");
 
-        Cart patchCart = cartRepository.findByUserId(userId)
+        // 담기·다른 수량 수정과 겹쳐 예전 항목 목록 기준으로 totalCartPrice를 덮어쓰지 않도록 행 잠금
+        Cart patchCart = cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.CART_NOT_FOUND, "Cannot Found Cart (" + userId + ")"));
 
         patchCart.patchCart(cartUpdateDTO);
@@ -104,10 +105,11 @@ public class CartService {
     public void deleteCart(Long userId){
         CheckConfig.npeCheck(userId, "userId");
 
-        cartRepository.findByUserId(userId)
-                        .orElseThrow(() -> new NotFoundException(ErrorCode.CART_NOT_FOUND));
+        // 담기와 겹치면 새 cart_item이 끼어들어 fk_cart_item_cart 제약 위반(500)이 나므로 장바구니 행을 먼저 잠금
+        Cart deleteCart = cartRepository.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException(ErrorCode.CART_NOT_FOUND));
 
-        cartRepository.deleteByUserId(userId);
+        cartRepository.delete(deleteCart);
     }
 
     @Transactional
@@ -115,7 +117,8 @@ public class CartService {
         CheckConfig.npeCheck(userId, "userId");
         CheckConfig.npeCheck(productId, "productId");
 
-        Cart deleteCart = cartRepository.findByUserId(userId)
+        // 담기·수량 수정과 겹쳐 합계가 어긋나지 않도록 장바구니 행을 먼저 잠금
+        Cart deleteCart = cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.CART_NOT_FOUND, "cannot found cart"));
 
         deleteCart.deleteCartItem(productId);

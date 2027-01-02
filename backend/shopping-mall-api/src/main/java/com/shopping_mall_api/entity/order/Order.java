@@ -142,15 +142,6 @@ public class Order extends BaseEntity {
         this.orderStatus = OrderStatus.PAYING;
     }
 
-    // 토스 통신 장애 등으로 실제 결제 상태를 확정할 수 없을 때 재시도 가능하도록 PENDING 복구
-    public void revertToPending(){
-        if(this.orderStatus != OrderStatus.PAYING){
-            throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
-                    "Order is not PAYING (current : " + this.orderStatus + ")");
-        }
-        this.orderStatus = OrderStatus.PENDING;
-    }
-
     public void completePayment(String paymentKey){
         checkPayable();
         CheckConfig.npeAndBlankCheck(paymentKey, "paymentKey");
@@ -158,7 +149,7 @@ public class Order extends BaseEntity {
         this.orderStatus = OrderStatus.PAID;
     }
 
-    // 결제창 이탈 또는 결제 승인 중 비정상 중단(PAYING)으로 오래 머문 주문 만료 (OrderExpirationScheduler)
+    // 결제창 이탈(PENDING) 또는 승인 결과 미확정(PAYING)으로 오래 머문 주문 만료 (OrderExpirationScheduler)
     public void expire(){
         checkPayable();
         this.orderStatus = OrderStatus.EXPIRED;

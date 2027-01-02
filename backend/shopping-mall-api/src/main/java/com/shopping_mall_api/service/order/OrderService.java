@@ -17,6 +17,7 @@ import com.shopping_mall_api.entity.user.User;
 import com.shopping_mall_api.global.client.toss.TossClient;
 import com.shopping_mall_api.global.config.CheckConfig;
 import com.shopping_mall_api.global.exception.ErrorCode;
+import com.shopping_mall_api.global.exception.GlobalShoppingMallException;
 import com.shopping_mall_api.global.exception.InvalidOrderStatusException;
 import com.shopping_mall_api.global.exception.NotFoundException;
 import com.shopping_mall_api.global.exception.OutOfStockException;
@@ -63,7 +64,7 @@ public class OrderService {
 
     // 토스 결제 상태 중 "결제되지 않은 채 끝난" 상태 → 주문 만료 대상
     private static final Set<String> TOSS_UNPAID_FINAL_STATUSES = Set.of("ABORTED", "EXPIRED", "CANCELED");
-    private static final List<OrderStatus> EXPIRABLE_STATUSES = List.of(OrderStatus.PENDING, OrderStatus.PAYING);
+    private static final List<OrderStatus> PAYABLE_STATUSES = List.of(OrderStatus.PENDING, OrderStatus.PAYING);
 
     @Transactional
     public OrderResponseDTO createOrder(Long userId, OrderCreateDTO orderCreateDTO){
@@ -121,11 +122,11 @@ public class OrderService {
         return new OrderResponseDTO(createOrder);
     }
 
-    // 본인 배송지만 복사. addressId는 화면이 바뀔 때까지 선택 (없으면 배송지 없는 주문)
+    // 본인 배송지만 복사. addressId는 필수 (@Valid를 거치지 않는 내부 호출도 400으로 방어)
     private ShippingInfo copyShippingInfo(Long userId, OrderCreateDTO orderCreateDTO){
         Long addressId = orderCreateDTO.getAddressId();
         if(addressId == null){
-            return null;
+            throw new GlobalShoppingMallException(ErrorCode.INVALID_INPUT_VALUE, "addressId must not be null");
         }
 
         return addressRepository.findByAddressIdAndUser_UserId(addressId, userId)
@@ -176,13 +177,13 @@ public class OrderService {
             Order tossOrder = orderRepository.findByOrderUidForUpdate(tossPaymentRequestDTO.orderId())
                     .orElseThrow(() -> new NotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
-            // 토스 응답을 기다리는 사이 만료 스케줄러(expireIfStale)가 먼저 결제 완료 처리했을 수 있음
+            // 토스 응답을 기다리는 사이 복구 스케줄러(recoverStalePaying)가 먼저 결제 완료 처리했을 수 있음
             // 저장된 paymentKey가 같으면 이 결제는 이미 반영된 것 → 토스 결과와 무관하게 성공 (재고·장바구니는 다시 건드리지 않음)
             if(tossOrder.getOrderStatus() == OrderStatus.PAID
                     && tossPaymentRequestDTO.paymentKey().equals(tossOrder.getPaymentKey())){
                 return new OrderResponseDTO(tossOrder);
             }
-            // 요청이 진행되는 사이 스케줄러가 금액 불일치로 붙잡은 주문은, 거절·불명 결과로 실패 처리하거나 PENDING으로 풀지 않음
+            // 요청이 진행되는 사이 스케줄러가 금액 불일치로 붙잡은 주문은, 거절·불명 결과로 실패 처리하지 않음
             if(!(outcome instanceof PaymentOutcome.Approved)
                     && tossOrder.getOrderStatus() == OrderStatus.PAYING
                     && amountMismatchOrderUids.contains(tossOrder.getOrderUid())){
@@ -194,7 +195,7 @@ public class OrderService {
             return switch(outcome){
                 case PaymentOutcome.Approved approved -> {
                     // 결제 가능 상태가 아니면(EXPIRED 등) 금액과 상관없이 completePayment가 400으로 거절
-                    if(EXPIRABLE_STATUSES.contains(tossOrder.getOrderStatus())
+                    if(PAYABLE_STATUSES.contains(tossOrder.getOrderStatus())
                             && holdIfAmountMismatch(tossOrder, approved.amount(), approved.paymentKey())){
                         yield null;
                     }
@@ -206,7 +207,14 @@ public class OrderService {
                     yield null;
                 }
                 case PaymentOutcome.Uncertain ignored -> {
-                    tossOrder.revertToPending();
+                    if(tossOrder.getOrderStatus() != OrderStatus.PAYING){
+                        throw new InvalidOrderStatusException(ErrorCode.ORDER_STATUS_INVALID,
+                                "Order is not PAYING (current : " + tossOrder.getOrderStatus() + ")");
+                    }
+                    // 토스에서 승인됐는지 확정할 수 없으므로 PENDING으로 풀지 않음 (환불 없는 취소·삭제·수량 변경 차단)
+                    // 주문 행을 수정하지 않아 updatedAt이 TX1(PAYING 진입) 시각으로 유지됨 → recoverStalePaying이 10분 뒤 확정
+                    log.warn("Toss payment status uncertain, keep PAYING until recovery (orderId={}, orderUid={})",
+                            tossOrder.getOrderId(), tossOrder.getOrderUid());
                     yield null;
                 }
             };
@@ -232,6 +240,9 @@ public class OrderService {
                     order.getOrderId(), order.getOrderUid(), outcome.getClass().getSimpleName(), maskPaymentKey(requestedPaymentKey));
         } else if(order.getOrderStatus() == OrderStatus.EXPIRED && outcome instanceof PaymentOutcome.Approved){
             log.error("Toss approved payment but order is EXPIRED, manual refund required (orderId={}, orderUid={}, requestedKey={})",
+                    order.getOrderId(), order.getOrderUid(), maskPaymentKey(requestedPaymentKey));
+        } else if(order.getOrderStatus() == OrderStatus.EXPIRED && outcome instanceof PaymentOutcome.Uncertain){
+            log.warn("Toss payment status uncertain after order EXPIRED, check Toss payment status (orderId={}, orderUid={}, requestedKey={})",
                     order.getOrderId(), order.getOrderUid(), maskPaymentKey(requestedPaymentKey));
         }
     }
@@ -285,7 +296,7 @@ public class OrderService {
     }
 
     // 토스 결제 조회 결과 해석:
-    // DONE → 승인 완료, ABORTED·EXPIRED → 실패 + 재고 복구, 그 외(조회 실패·결제 없음·진행 중) → PENDING 복구 후 502
+    // DONE → 승인 완료, ABORTED·EXPIRED → 실패 + 재고 복구, 그 외(조회 실패·결제 없음·진행 중) → PAYING 유지 후 502 (복구 스케줄러가 확정)
     private PaymentOutcome lookupPaymentOutcome(Long orderUid){
         TossResponse lookup;
         try {
@@ -387,23 +398,38 @@ public class OrderService {
     public List<Long> findStalePendingOrderIds(LocalDateTime threshold, int limit){
         CheckConfig.npeCheck(threshold, "threshold");
 
-        // 결제창 이탈(PENDING)뿐 아니라 서버 장애 등으로 PAYING에 멈춘 오래된 주문도 함께 정리
-        return orderRepository.findOrderIdsByStatusesCreatedBefore(EXPIRABLE_STATUSES, threshold, PageRequest.of(0, limit));
+        // 결제창에서 이탈한 PENDING 주문만 생성 시각(createdAt) 기준으로 조회
+        // 승인 진행 중(PAYING) 주문은 방금 시작한 승인이 만료되지 않도록 상태 변경 시각(updatedAt) 기준 recoverStalePaying에서 따로 정리
+        return orderRepository.findOrderIdsByStatusCreatedBefore(OrderStatus.PENDING, threshold, PageRequest.of(0, limit));
     }
 
-    // 오래된 PENDING·PAYING 주문 정리 (OrderExpirationScheduler가 주문마다 호출)
-    // TX1(대상 orderUid 조회) → Toss 결제 조회(트랜잭션 밖) → TX2(행 잠금 후 상태 재확인 및 최종 반영)
+    // 오래된 PENDING 주문 만료 (OrderExpirationScheduler가 주문마다 호출)
+    // TX1(PENDING 확인 후 orderUid 조회) → Toss 결제 조회(트랜잭션 밖) → TX2(행 잠금 후 여전히 PENDING일 때만 반영)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void expireIfStale(Long orderId){
         CheckConfig.npeCheck(orderId, "orderId");
+        reconcileUnfinishedPayment(orderId, OrderStatus.PENDING);
+    }
 
-        Long orderUid = transactionOperations.execute(status -> {
-            Order order = orderRepository.findById(orderId).orElse(null);
-            if(order == null || !EXPIRABLE_STATUSES.contains(order.getOrderStatus())){
-                return null;
-            }
-            return order.getOrderUid();
-        });
+    public List<Long> findStalePayingOrderIds(LocalDateTime threshold, int limit){
+        CheckConfig.npeCheck(threshold, "threshold");
+
+        return orderRepository.findOrderIdsByStatusUpdatedBefore(OrderStatus.PAYING, threshold, PageRequest.of(0, limit));
+    }
+
+    // 승인 결과 불명(Uncertain)·서버 종료·TX2 실패로 PAYING에 멈춘 주문 복구 (OrderExpirationScheduler가 주문마다 호출)
+    // TX1(PAYING 확인 후 orderUid 조회) → Toss 결제 조회(트랜잭션 밖) → TX2(행 잠금 후 여전히 PAYING일 때만 반영)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void recoverStalePaying(Long orderId){
+        CheckConfig.npeCheck(orderId, "orderId");
+        reconcileUnfinishedPayment(orderId, OrderStatus.PAYING);
+    }
+
+    private void reconcileUnfinishedPayment(Long orderId, OrderStatus expectedStatus){
+        Long orderUid = transactionOperations.execute(status -> orderRepository.findById(orderId)
+                .filter(order -> order.getOrderStatus() == expectedStatus)
+                .map(Order::getOrderUid)
+                .orElse(null));
 
         if(orderUid == null){
             return;
@@ -413,29 +439,29 @@ public class OrderService {
         try {
             lookup = tossClient.getPaymentByOrderId(orderUid);
         } catch (ResourceAccessException e) {
-            log.warn("Toss lookup failed while expiring order, retry next run (orderUid={})", orderUid, e);
+            log.warn("Toss lookup failed while reconciling {} order, retry next run (orderUid={})", expectedStatus, orderUid, e);
             return;
         }
 
         switch(lookup){
             case Payment payment when "DONE".equals(payment.status()) ->
-                    applyExpirationResult(orderId, true, payment.paymentKey(), payment.totalAmount());
+                    applyReconciledPaymentResult(orderId, expectedStatus, true, payment.paymentKey(), payment.totalAmount());
             case Payment payment when TOSS_UNPAID_FINAL_STATUSES.contains(payment.status()) ->
-                    applyExpirationResult(orderId, false, null, null);
-            case Payment payment -> log.info("Payment still in progress, keep status (orderUid={}, status={})",
-                    orderUid, payment.status());
+                    applyReconciledPaymentResult(orderId, expectedStatus, false, null, null);
+            case Payment payment -> log.info("Payment still in progress, keep {} (orderUid={}, status={})",
+                    expectedStatus, orderUid, payment.status());
             case TossError tossError when "NOT_FOUND_PAYMENT".equals(tossError.code()) ->
-                    applyExpirationResult(orderId, false, null, null);
-            case TossError tossError -> log.warn("Toss lookup error, retry next run (orderUid={}, code={})",
-                    orderUid, tossError.code());
+                    applyReconciledPaymentResult(orderId, expectedStatus, false, null, null);
+            case TossError tossError -> log.warn("Toss lookup error while reconciling {} order, retry next run (orderUid={}, code={})",
+                    expectedStatus, orderUid, tossError.code());
         }
     }
 
-    private void applyExpirationResult(Long orderId, boolean paid, String paymentKey, Long paidAmount){
+    private void applyReconciledPaymentResult(Long orderId, OrderStatus expectedStatus, boolean paid, String paymentKey, Long paidAmount){
         transactionOperations.executeWithoutResult(status -> {
             Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
-            // 조회와 반영 사이에 이미 결제·취소·삭제된 주문은 건너뜀
-            if(order == null || !EXPIRABLE_STATUSES.contains(order.getOrderStatus())){
+            // 조회와 반영 사이에 상태가 바뀐 주문(PENDING → PAYING 승인 시작, 결제 완료, 취소, 삭제 등)은 건너뜀
+            if(order == null || order.getOrderStatus() != expectedStatus){
                 return;
             }
             if(paid){
@@ -443,8 +469,12 @@ public class OrderService {
                     return;
                 }
                 completePayment(order, paymentKey);
+                amountMismatchOrderUids.remove(order.getOrderUid());
             } else {
                 expireAndRestoreStock(order);
+            }
+            if(expectedStatus == OrderStatus.PAYING){
+                log.info("Recovered stale paying order (orderId={}, status={})", orderId, order.getOrderStatus());
             }
         });
     }
@@ -452,6 +482,7 @@ public class OrderService {
     private void expireAndRestoreStock(Order order){
         order.expire();
         restoreStock(order);
+        amountMismatchOrderUids.remove(order.getOrderUid());
     }
 
     private static final String DEFAULT_CANCEL_REASON = "고객 요청에 의한 주문 취소";

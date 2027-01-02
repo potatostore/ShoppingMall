@@ -270,7 +270,7 @@ export default function LookPage({
             >
                 <span className="flex min-h-11 items-center gap-3">
                     <span className={`tabular-nums ${dark ? "text-on-ink" : "text-ink"}`}>{look.folio}</span>
-                    <span className="hidden font-display text-xs sm:inline">{look.title}</span>
+                    <span className="hidden text-xs sm:inline">{look.title}</span>
                 </span>
                 {isLast ? (
                     <Link

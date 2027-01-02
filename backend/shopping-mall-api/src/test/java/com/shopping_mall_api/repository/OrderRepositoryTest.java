@@ -103,6 +103,39 @@ class OrderRepositoryTest {
         assertThat(ids).containsExactly(staleCanceling);
     }
 
+    @Test
+    void pendingCreatedBefore_andPayingUpdatedBefore_doNotIncludeJustStartedPayingOrder(){
+        User user = saveUser();
+        LocalDateTime now = LocalDateTime.now();
+
+        // 만든 지 40분 됐지만 승인은 1분 전에 시작한 PAYING 주문 → PENDING 만료 대상도, PAYING 복구 대상도 아님
+        Long recentPayingOnOldOrder = savePayingOrder(user, now.minusMinutes(40), now.minusMinutes(1));
+        Long stalePaying = savePayingOrder(user, now.minusMinutes(40), now.minusMinutes(15));
+        Long stalePending = saveOrder(user, OrderStatus.PENDING, now.minusMinutes(40));
+        em.clear();
+
+        List<Long> pendingIds = orderRepository.findOrderIdsByStatusCreatedBefore(
+                OrderStatus.PENDING, now.minusMinutes(30), PageRequest.of(0, 100));
+        List<Long> payingIds = orderRepository.findOrderIdsByStatusUpdatedBefore(
+                OrderStatus.PAYING, now.minusMinutes(10), PageRequest.of(0, 100));
+
+        assertThat(pendingIds).containsExactly(stalePending).doesNotContain(recentPayingOnOldOrder, stalePaying);
+        assertThat(payingIds).containsExactly(stalePaying).doesNotContain(recentPayingOnOldOrder, stalePending);
+    }
+
+    private Long savePayingOrder(User user, LocalDateTime createdAt, LocalDateTime updatedAt){
+        Long orderId = saveOrder(user, OrderStatus.PENDING, createdAt);
+        orderRepository.findById(orderId).orElseThrow().startPayment();
+        em.flush();
+
+        em.createNativeQuery("update orders set created_at = ?, updated_at = ? where order_id = ?")
+                .setParameter(1, createdAt)
+                .setParameter(2, updatedAt)
+                .setParameter(3, orderId)
+                .executeUpdate();
+        return orderId;
+    }
+
     private Long saveCancelingOrder(User user, LocalDateTime updatedAt){
         Long orderId = saveOrder(user, OrderStatus.PAID, LocalDateTime.now().minusDays(3));
         orderRepository.findById(orderId).orElseThrow().startCancel();
