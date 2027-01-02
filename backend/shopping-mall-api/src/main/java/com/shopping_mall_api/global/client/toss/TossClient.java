@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -39,12 +40,18 @@ public class TossClient {
 
     // 결제 전액 취소: POST /v1/payments/{paymentKey}/cancel
     // Idempotency-Key가 같으면 토스가 같은 요청으로 보고 한 번만 처리 → 네트워크 오류 후 재시도해도 이중 환불 없음
+    // 5xx는 환불됐는지 알 수 없으므로 거절(TossError)로 돌려주지 않고 HttpServerErrorException을 던짐
     public TossResponse cancel(String paymentKey, String cancelReason, String idempotencyKey){
         return tossRestClient.post()
                 .uri("/{paymentKey}/cancel", paymentKey)
                 .header("Idempotency-Key", idempotencyKey)
                 .body(Map.of("cancelReason", cancelReason))
-                .exchange((req, res) -> toTossResponse(res));
+                .exchange((req, res) -> {
+                    if (res.getStatusCode().is5xxServerError()) {
+                        throw new HttpServerErrorException(res.getStatusCode());
+                    }
+                    return toTossResponse(res);
+                });
     }
 
     private TossResponse toTossResponse(ClientHttpResponse res) throws IOException {
