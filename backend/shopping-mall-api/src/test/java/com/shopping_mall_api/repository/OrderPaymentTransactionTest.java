@@ -23,13 +23,17 @@ import com.shopping_mall_api.repository.user.UserRepository;
 import com.shopping_mall_api.service.order.OrderService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.time.LocalDate;
@@ -238,6 +242,67 @@ class OrderPaymentTransactionTest {
         assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
                 .isEqualTo(OrderStatus.PAID);
         assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(9L);
+    }
+
+    // 일시 오류(PROVIDER_ERROR)·5xx는 환불됐는지 알 수 없음 → CANCELING으로 응답하고 복구 스케줄러가 확정
+    @ParameterizedTest
+    @CsvSource({
+            "PROVIDER_ERROR, CANCELED, CANCELED, 10",
+            "PROVIDER_ERROR, DONE, PAID, 9",
+            "HTTP_500, CANCELED, CANCELED, 10",
+            "HTTP_500, DONE, PAID, 9"
+    })
+    void cancelOrder_uncertainTossError_keepsCancelingUntilRecovery(String failure, String tossStatus,
+                                                                    OrderStatus expected, long expectedStock){
+        User user = saveUser("cancel-uncertain@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        saved.completePayment("pk-uncertain-1");
+        orderRepository.save(saved);
+
+        when(tossClient.cancel(anyString(), anyString(), anyString())).thenAnswer(invocation -> {
+            if("HTTP_500".equals(failure)){
+                throw new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR);
+            }
+            return new TossError(failure, "일시적인 오류가 발생했습니다.");
+        });
+
+        OrderResponseDTO response = orderService.cancelOrder(user.getUserId(), saved.getOrderId(), null);
+
+        assertThat(response.getOrderStatus()).isEqualTo(OrderStatus.CANCELING);
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.CANCELING);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(9L);
+
+        Payment lookup = paymentWithStatus(tossStatus);
+        when(tossClient.getPaymentByOrderId(saved.getOrderUid())).thenReturn(lookup);
+        orderService.recoverStaleCancel(saved.getOrderId());
+        orderService.recoverStaleCancel(saved.getOrderId());
+
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus()).isEqualTo(expected);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(expectedStock);
+    }
+
+    // 이미 환불된 결제라는 응답은 환불 성공과 같음 → 취소 + 재고 복구 1회
+    @ParameterizedTest
+    @CsvSource({"ALREADY_CANCELED_PAYMENT", "ALREADY_REFUND_PAYMENT"})
+    void cancelOrder_alreadyRefundedAtToss_cancelsAndRestoresStockOnce(String code){
+        User user = saveUser("cancel-refunded@gmail.com");
+        Product product = saveProduct(9L);
+        Order saved = savePendingOrder(user, product);
+        saved.completePayment("pk-refunded-1");
+        orderRepository.save(saved);
+
+        when(tossClient.cancel(anyString(), anyString(), anyString()))
+                .thenReturn(new TossError(code, "이미 환불된 결제 입니다."));
+
+        OrderResponseDTO response = orderService.cancelOrder(user.getUserId(), saved.getOrderId(), null);
+
+        assertThat(response.getOrderStatus()).isEqualTo(OrderStatus.CANCELED);
+        orderService.recoverStaleCancel(saved.getOrderId());
+        assertThat(orderRepository.findById(saved.getOrderId()).orElseThrow().getOrderStatus())
+                .isEqualTo(OrderStatus.CANCELED);
+        assertThat(productRepository.findById(product.getProductId()).orElseThrow().getStock()).isEqualTo(10L);
     }
 
     @Test

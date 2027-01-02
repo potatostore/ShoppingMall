@@ -12,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
@@ -109,12 +110,56 @@ class TossClientTest {
     }
 
     @Test
-    void cancel_serverErrorWithNonJsonBody_throwsResourceAccessException(){
+    void cancel_serverErrorWithNonJsonBody_throwsHttpServerErrorException(){
         server.expect(requestTo(BASE + "/pk/cancel"))
                 .andRespond(withStatus(HttpStatus.BAD_GATEWAY).contentType(MediaType.TEXT_HTML)
                         .body("<html>502 Bad Gateway</html>"));
 
         assertThatThrownBy(() -> tossClient.cancel("pk", "단순 변심", "cancel-123456"))
-                .isInstanceOf(ResourceAccessException.class);
+                .isInstanceOf(HttpServerErrorException.class);
+    }
+
+    // 5xx는 환불됐는지 알 수 없음 → 본문이 JSON이어도 거절(TossError)로 돌려주지 않음
+    @Test
+    void cancel_serverErrorWithJsonBody_throwsHttpServerErrorException(){
+        server.expect(requestTo(BASE + "/pk-in-url/cancel"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"code":"FAILED_INTERNAL_SYSTEM_PROCESSING","message":"내부 시스템 처리 작업이 실패했습니다."}
+                                """));
+
+        assertThatThrownBy(() -> tossClient.cancel("pk-in-url", "단순 변심", "cancel-123456"))
+                .isInstanceOf(HttpServerErrorException.class)
+                .hasMessageContaining("500")
+                .hasMessageNotContaining("pk-in-url");
+    }
+
+    @Test
+    void cancel_clientErrorWithJsonBody_returnsTossError(){
+        server.expect(requestTo(BASE + "/pk/cancel"))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"code":"NOT_CANCELABLE_PAYMENT","message":"취소 할 수 없는 결제 입니다."}
+                                """));
+
+        TossResponse response = tossClient.cancel("pk", "단순 변심", "cancel-123456");
+
+        assertThat(response).isEqualTo(new TossError("NOT_CANCELABLE_PAYMENT", "취소 할 수 없는 결제 입니다."));
+    }
+
+    // 5xx 구분은 환불 호출에만 적용. 승인·조회는 지금처럼 TossError
+    @Test
+    void confirmAndLookup_serverErrorWithJsonBody_returnsTossError(){
+        String body = """
+                {"code":"FAILED_INTERNAL_SYSTEM_PROCESSING","message":"내부 시스템 처리 작업이 실패했습니다."}
+                """;
+        server.expect(requestTo(BASE + "/confirm"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON).body(body));
+        server.expect(requestTo(BASE + "/orders/123456"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON).body(body));
+
+        assertThat(tossClient.confirm(new TossPaymentRequestDTO("pk", 123456L, 1000L))).isInstanceOf(TossError.class);
+        assertThat(tossClient.getPaymentByOrderId(123456L)).isInstanceOf(TossError.class);
+        server.verify();
     }
 }
