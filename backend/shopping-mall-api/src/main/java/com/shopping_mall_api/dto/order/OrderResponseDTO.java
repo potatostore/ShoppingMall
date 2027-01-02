@@ -8,7 +8,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @Getter
@@ -20,8 +22,19 @@ public class OrderResponseDTO {
     private List<OrderItemResponseDTO> orderItemResponseDTOList;
     private Long totalOrderPrice;
     private OrderStatus orderStatus;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
     private ShippingInfoResponseDTO shippingInfo;
+
+    public OrderResponseDTO(Long orderId,
+                            Long orderUid,
+                            List<OrderItemResponseDTO> orderItemResponseDTOList,
+                            Long totalOrderPrice,
+                            OrderStatus orderStatus,
+                            LocalDateTime createdAt,
+                            ShippingInfoResponseDTO shippingInfo){
+        this(orderId, orderUid, orderItemResponseDTOList, totalOrderPrice, orderStatus,
+                toUtcInstant(createdAt), shippingInfo);
+    }
 
     @Builder
     public OrderResponseDTO(Order order){
@@ -34,7 +47,11 @@ public class OrderResponseDTO {
                 : List.of();
         this.totalOrderPrice = order.getTotalOrderPrice();
         this.orderStatus = order.getOrderStatus();
-        this.createdAt = order.getCreatedAt();
+        this.createdAt = toUtcInstant(order.getCreatedAt());
         this.shippingInfo = ShippingInfoResponseDTO.from(order.getShippingInfo());
+    }
+
+    private static Instant toUtcInstant(LocalDateTime dateTime){
+        return dateTime != null ? dateTime.toInstant(ZoneOffset.UTC) : null;
     }
 }
